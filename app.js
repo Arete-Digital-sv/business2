@@ -1,17 +1,5 @@
-// Lógica del Carrito para La Abuela Cocina Urbana
+// Lógica Principal - La Abuela Cocina Urbana
 
-// Debug: Verificar que las funciones existen
-console.log("App cargada. Funciones disponibles:", {
-    initMap: typeof initMap,
-    openMapModal: typeof openMapModal,
-    closeMapModal: typeof closeMapModal,
-    findMyLocation: typeof findMyLocation,
-    confirmMapLocation: typeof confirmMapLocation
-});
-
-// ==========================================
-// INICIALIZACIÓN DE FIREBASE (MENÚ DINÁMICO)
-// ==========================================
 const firebaseConfig = {
     apiKey: "AIzaSyCbi_zXZbec6_mPbVe7g8sezq6a3rdHO5I",
     authDomain: "la-abuela-cocina-urbana.firebaseapp.com",
@@ -21,60 +9,44 @@ const firebaseConfig = {
     appId: "1:156695415462:web:b6e4c19eb9cd8485678267"
 };
 
-// Inicializar Firebase
-firebase.initializeApp(firebaseConfig);
+if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
 
-// Función que lee los datos del Dashboard y los dibuja en la página
-function loadDynamicMenu() {
-    // Solución: Quitamos el .where() de Firebase para evitar errores de índices. Leemos todo ordenado.
-    db.collection("productos").orderBy("orden").get().then((querySnapshot) => {
-        // Limpiamos los contenedores por si acaso
-        document.querySelector('#tab-platillos .menu-grid').innerHTML = '';
-        document.querySelector('#tab-burgers .menu-grid').innerHTML = '';
-        document.querySelector('#tab-tacos .menu-grid').innerHTML = '';
-        document.querySelector('#tab-tortas .menu-grid').innerHTML = '';
-        document.querySelector('#tab-bebidas .menu-grid').innerHTML = '';
-
-        querySnapshot.forEach((doc) => {
-            const plato = doc.data();
-            const id = doc.id; // El ID único que genera Firebase
-
-            // MAGIA AQUÍ: Filtro local. Si el plato está pausado, saltamos y no lo dibujamos.
-            if (plato.pausado === true) {
-                return; 
-            }
-
-            const htmlContent = `
-                <div class="product-card">
-                    <img src="${plato.imagen}" alt="${plato.nombre}" class="product-img">
-                    <div class="product-info">
-                        <div class="card-header">
-                            <span class="product-title">${plato.nombre}</span>
-                            <span class="product-price">$${plato.precio.toFixed(2)}</span>
-                        </div>
-                        <p class="product-desc">${plato.descripcion || ''}</p>
-                        <button class="btn-add" onclick="addToCart('${id}', '${plato.nombre}', ${plato.precio})">+ Agregar</button>
-                    </div>
-                </div>
-            `;
-
-            // Insertar el platillo en la pestaña correcta (ej: #tab-platillos)
-            const gridTarget = document.querySelector(`#${plato.categoria} .menu-grid`);
-            if (gridTarget) {
-                gridTarget.innerHTML += htmlContent;
-            }
-        });
-    }).catch((error) => {
-        console.error("Error al cargar el menú desde Firebase: ", error);
-    });
-}
-
-
-
-
+// Estado global
+let productsMap = {};
 let cart = JSON.parse(localStorage.getItem('cart_la_abuela')) || [];
+let extrasList = [
+    { id: 'ext_guacamole', nombre: 'Guacamole', precio: 1.00, activo: true },
+    { id: 'ext_carne', nombre: 'Carne extra', precio: 2.00, activo: true },
+    { id: 'ext_queso', nombre: 'Extra queso', precio: 0.75, activo: true },
+    { id: 'ext_jalapeno', nombre: 'Extra jalapeño', precio: 0.50, activo: true }
+];
 
+let deliveryConfig = {
+    restaurantLat: 13.7013,
+    restaurantLng: -89.1094,
+    maxRadiusKm: 12,
+    zonas: [
+        { nombre: "San Bartolo", precio: 2.00, activa: true },
+        { nombre: "Centro Urbano", precio: 2.50, activa: true },
+        { nombre: "Ilopango", precio: 2.50, activa: true },
+        { nombre: "Parte de San Martín", precio: 3.00, activa: true },
+        { nombre: "Las Cimas #1", precio: 2.50, activa: true },
+        { nombre: "Las Cimas #2", precio: 2.50, activa: true },
+        { nombre: "Las Cimas #3", precio: 2.50, activa: true },
+        { nombre: "Cumbres", precio: 3.00, activa: true },
+        { nombre: "Altavista", precio: 3.00, activa: true },
+        { nombre: "Soyapango", precio: 3.00, activa: true }
+    ]
+};
+
+// Estado del modal de personalización
+let currentModalProductId = null;
+let currentModalQty = 1;
+let currentModalVariant = "";
+let currentModalExtras = {}; // { extraId: cantidad }
+
+// Referencias DOM
 const cartSidebar = document.getElementById('cart-sidebar');
 const cartOverlay = document.getElementById('cart-overlay');
 const cartItemsContainer = document.getElementById('cart-items');
@@ -83,66 +55,337 @@ const cartTotalElement = document.getElementById('cart-total');
 const btnWhatsApp = document.getElementById('btn-whatsapp');
 const btnEmpty = document.getElementById('btn-empty');
 
-// Renderizar el carrito al cargar
-window.onload = () => {
+// Inicialización al cargar
+window.onload = async () => {
+    await Promise.all([
+        loadDeliveryConfig(),
+        loadExtrasConfig()
+    ]);
+    loadSavedCustomer();
     saveAndRenderCart();
-    loadDynamicMenu(); // <--- Aquí llamamos a tu nueva base de datos
+    loadDynamicMenu();
 };
 
+// ==========================================
+// CARGA DE CONFIGURACIONES DESDE FIRESTORE
+// ==========================================
+
+async function loadDeliveryConfig() {
+    try {
+        const doc = await db.collection("configuracion").doc("delivery").get();
+        if (doc.exists) {
+            const data = doc.data();
+            deliveryConfig = {
+                restaurantLat: parseFloat(data.restaurantLat) || 13.7013,
+                restaurantLng: parseFloat(data.restaurantLng) || -89.1094,
+                maxRadiusKm: parseFloat(data.maxRadiusKm) || 12,
+                zonas: Array.isArray(data.zonas) && data.zonas.length > 0 ? data.zonas : deliveryConfig.zonas
+            };
+        }
+    } catch (e) {
+        console.warn("Usando zonas de delivery por defecto:", e);
+    }
+    renderDeliveryZonesSelect();
+}
+
+function renderDeliveryZonesSelect() {
+    const select = document.getElementById('delivery-zone');
+    if (!select) return;
+    const previousValue = select.value;
+    select.innerHTML = '<option value="">Seleccione su zona...</option>';
+
+    deliveryConfig.zonas
+        .filter(z => z.activa !== false)
+        .forEach(z => {
+            const opt = document.createElement('option');
+            opt.value = z.nombre;
+            opt.dataset.price = parseFloat(z.precio).toFixed(2);
+            opt.textContent = `${z.nombre} (+$${parseFloat(z.precio).toFixed(2)})`;
+            select.appendChild(opt);
+        });
+
+    if (previousValue) select.value = previousValue;
+}
+
+async function loadExtrasConfig() {
+    try {
+        const doc = await db.collection("configuracion").doc("extras").get();
+        if (doc.exists && Array.isArray(doc.data().items)) {
+            extrasList = doc.data().items.filter(e => e.activo !== false);
+        }
+    } catch (e) {
+        console.warn("Usando extras por defecto:", e);
+    }
+}
+
+// ==========================================
+// MENÚ DINÁMICO
+// ==========================================
+
+function loadDynamicMenu() {
+    db.collection("productos").orderBy("orden").get().then((querySnapshot) => {
+        const categories = ['tab-platillos', 'tab-burgers', 'tab-tacos', 'tab-tortas', 'tab-bebidas'];
+        categories.forEach(cat => {
+            const grid = document.querySelector(`#${cat} .menu-grid`);
+            if (grid) grid.innerHTML = '';
+        });
+        productsMap = {};
+
+        querySnapshot.forEach((doc) => {
+            const plato = doc.data();
+            const id = doc.id;
+            if (plato.pausado === true) return;
+
+            productsMap[id] = { id, ...plato };
+
+            const hasOptions = Array.isArray(plato.opciones) && plato.opciones.length > 0;
+            const optionsPreview = hasOptions
+                ? `<div class="product-options-tag">Opciones: ${plato.opciones.join(' · ')}</div>`
+                : '';
+
+            const htmlContent = `
+                <div class="product-card">
+                    <img src="${plato.imagen}" alt="${plato.nombre}" class="product-img" loading="lazy">
+                    <div class="product-info">
+                        <div class="card-header">
+                            <span class="product-title">${plato.nombre}</span>
+                            <span class="product-price">$${Number(plato.precio).toFixed(2)}</span>
+                        </div>
+                        ${optionsPreview}
+                        <p class="product-desc">${plato.descripcion || ''}</p>
+                        <button class="btn-add" onclick="openProductModal('${id}')">+ Agregar al carrito</button>
+                    </div>
+                </div>
+            `;
+
+            const gridTarget = document.querySelector(`#${plato.categoria} .menu-grid`);
+            if (gridTarget) gridTarget.innerHTML += htmlContent;
+        });
+    }).catch((error) => {
+        console.error("Error al cargar el menú desde Firebase: ", error);
+    });
+}
+
 function openTab(evt, tabName) {
-    let tabcontent = document.getElementsByClassName("menu-tab");
-    for (let i = 0; i < tabcontent.length; i++) {
-        tabcontent[i].classList.remove("active");
-    }
-    let tablinks = document.getElementsByClassName("tab-btn");
-    for (let i = 0; i < tablinks.length; i++) {
-        tablinks[i].classList.remove("active");
-    }
+    const tabcontent = document.getElementsByClassName("menu-tab");
+    for (let i = 0; i < tabcontent.length; i++) tabcontent[i].classList.remove("active");
+    const tablinks = document.getElementsByClassName("tab-btn");
+    for (let i = 0; i < tablinks.length; i++) tablinks[i].classList.remove("active");
+
     document.getElementById(tabName).classList.add("active");
     evt.currentTarget.classList.add("active");
 }
+
+// ==========================================
+// MODAL DE PERSONALIZACIÓN POR ÍTEM
+// ==========================================
+
+function openProductModal(productId) {
+    const plato = productsMap[productId];
+    if (!plato) return;
+
+    currentModalProductId = productId;
+    currentModalQty = 1;
+    currentModalVariant = "";
+    currentModalExtras = {};
+
+    document.getElementById('modal-product-img').src = plato.imagen || 'img/logo.png';
+    document.getElementById('modal-product-name').textContent = plato.nombre;
+    document.getElementById('modal-product-desc').textContent = plato.descripcion || '';
+    document.getElementById('modal-product-base-price').textContent = `$${Number(plato.precio).toFixed(2)}`;
+    document.getElementById('modal-item-note').value = '';
+    document.getElementById('modal-qty').textContent = '1';
+
+    // Proteínas / Opciones
+    const variantsContainer = document.getElementById('modal-variants-container');
+    const variantsList = document.getElementById('modal-variants-list');
+    variantsList.innerHTML = '';
+
+    const opciones = Array.isArray(plato.opciones) ? plato.opciones.filter(Boolean) : [];
+    if (opciones.length > 0) {
+        variantsContainer.style.display = 'block';
+        opciones.forEach((op, idx) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'variant-pill';
+            btn.textContent = op;
+            btn.onclick = () => selectVariant(op, btn);
+            variantsList.appendChild(btn);
+            if (idx === 0 && opciones.length === 1) {
+                selectVariant(op, btn);
+            }
+        });
+    } else {
+        variantsContainer.style.display = 'none';
+    }
+
+    // Extras (+)
+    const extrasContainer = document.getElementById('modal-extras-container');
+    const extrasListEl = document.getElementById('modal-extras-list');
+    extrasListEl.innerHTML = '';
+
+    const allowExtras = plato.permiteExtras !== false && plato.categoria !== 'tab-bebidas';
+    if (allowExtras && extrasList.length > 0) {
+        extrasContainer.style.display = 'block';
+        extrasList.forEach(extra => {
+            const row = document.createElement('div');
+            row.className = 'extra-row';
+            row.innerHTML = `
+                <div>
+                    <span class="extra-name">${extra.nombre}</span>
+                    <span class="extra-price">+$${Number(extra.precio).toFixed(2)}</span>
+                </div>
+                <div class="qty-controls">
+                    <button type="button" class="qty-btn" onclick="changeExtraQty('${extra.id}', -1)">−</button>
+                    <span id="extra-qty-${extra.id}" style="min-width:18px; text-align:center; font-weight:600;">0</span>
+                    <button type="button" class="qty-btn" onclick="changeExtraQty('${extra.id}', 1)">+</button>
+                </div>
+            `;
+            extrasListEl.appendChild(row);
+        });
+    } else {
+        extrasContainer.style.display = 'none';
+    }
+
+    updateModalTotal();
+    document.getElementById('product-modal-overlay').classList.add('active');
+    document.getElementById('product-modal').style.display = 'flex';
+}
+
+function closeProductModal() {
+    document.getElementById('product-modal-overlay').classList.remove('active');
+    document.getElementById('product-modal').style.display = 'none';
+}
+
+function selectVariant(op, btnElement) {
+    currentModalVariant = op;
+    document.querySelectorAll('.variant-pill').forEach(b => b.classList.remove('active'));
+    btnElement.classList.add('active');
+}
+
+function changeExtraQty(extraId, delta) {
+    const current = currentModalExtras[extraId] || 0;
+    const next = Math.max(0, current + delta);
+    if (next === 0) delete currentModalExtras[extraId];
+    else currentModalExtras[extraId] = next;
+
+    const span = document.getElementById(`extra-qty-${extraId}`);
+    if (span) span.textContent = next;
+    updateModalTotal();
+}
+
+function changeModalQty(delta) {
+    currentModalQty = Math.max(1, currentModalQty + delta);
+    document.getElementById('modal-qty').textContent = currentModalQty;
+    updateModalTotal();
+}
+
+function updateModalTotal() {
+    const plato = productsMap[currentModalProductId];
+    if (!plato) return;
+    let unitPrice = Number(plato.precio);
+
+    Object.entries(currentModalExtras).forEach(([extId, qty]) => {
+        const ext = extrasList.find(e => e.id === extId);
+        if (ext) unitPrice += Number(ext.precio) * qty;
+    });
+
+    const total = unitPrice * currentModalQty;
+    document.getElementById('btn-confirm-add').textContent = `Agregar al carrito · $${total.toFixed(2)}`;
+}
+
+function confirmAddToCart() {
+    const plato = productsMap[currentModalProductId];
+    if (!plato) return;
+
+    const opciones = Array.isArray(plato.opciones) ? plato.opciones.filter(Boolean) : [];
+    if (opciones.length > 0 && !currentModalVariant) {
+        alert("Por favor elige una proteína / opción para este platillo.");
+        return;
+    }
+
+    const chosenExtras = [];
+    let extrasSum = 0;
+    Object.entries(currentModalExtras).forEach(([extId, qty]) => {
+        const ext = extrasList.find(e => e.id === extId);
+        if (ext && qty > 0) {
+            chosenExtras.push({ id: ext.id, nombre: ext.nombre, precio: Number(ext.precio), qty });
+            extrasSum += Number(ext.precio) * qty;
+        }
+    });
+
+    const note = document.getElementById('modal-item-note').value.trim();
+    const unitPrice = Number(plato.precio) + extrasSum;
+
+    // Llave única para diferenciar personalizaciones distintas del mismo plato
+    const extrasKey = chosenExtras.map(e => `${e.id}:${e.qty}`).sort().join(',');
+    const cartKey = `${plato.id}|${currentModalVariant}|${extrasKey}|${note}`;
+
+    const existing = cart.find(i => i.cartKey === cartKey);
+    if (existing) {
+        existing.quantity += currentModalQty;
+    } else {
+        cart.push({
+            cartKey,
+            id: plato.id,
+            name: plato.nombre,
+            basePrice: Number(plato.precio),
+            price: unitPrice,
+            variant: currentModalVariant,
+            extras: chosenExtras,
+            note,
+            quantity: currentModalQty
+        });
+    }
+
+    saveAndRenderCart();
+    closeProductModal();
+    showToast(`✅ ${plato.nombre} agregado al carrito`);
+}
+
+function showToast(message) {
+    const toast = document.getElementById('toast-notification');
+    if (!toast) return;
+    toast.innerHTML = `${message} <button type="button" onclick="toggleCart()" class="toast-btn">Ver pedido</button>`;
+    toast.classList.add('show');
+    clearTimeout(window.toastTimeout);
+    window.toastTimeout = setTimeout(() => {
+        toast.classList.remove('show');
+    }, 3500);
+}
+
+// ==========================================
+// CARRITO Y DATOS DEL CLIENTE
+// ==========================================
 
 function toggleCart() {
     cartSidebar.classList.toggle('active');
     cartOverlay.classList.toggle('active');
 }
 
-// Muestra u oculta la selección de zonas y el mapa
 function toggleDeliveryZones() {
     const method = document.getElementById('delivery-method').value;
-    const zonesContainer = document.getElementById('delivery-zones-container');
-    const mapButtonContainer = document.getElementById('map-button-container'); 
+    const deliveryContainer = document.getElementById('delivery-fields-container');
+    const mesaContainer = document.getElementById('mesa-field-container');
     const deliveryZone = document.getElementById('delivery-zone');
-    const mapCoords = document.getElementById('map-coordinates');
-    
+
     if (method === 'delivery') {
-        zonesContainer.style.display = 'block';
-        mapButtonContainer.style.display = 'block'; 
+        deliveryContainer.style.display = 'block';
+        mesaContainer.style.display = 'none';
+    } else if (method === 'mesa') {
+        deliveryContainer.style.display = 'none';
+        mesaContainer.style.display = 'block';
+        if (deliveryZone) deliveryZone.value = '';
     } else {
-        zonesContainer.style.display = 'none';
-        mapButtonContainer.style.display = 'none';  
-        
-        deliveryZone.value = ''; 
-        if (mapCoords) mapCoords.value = ''; 
-        
-        const notesField = document.getElementById('location-details');
-        if (notesField) {
-            notesField.value = notesField.value.replace(/\[📍 Ubicación fijada en mapa\]\n?/g, '').trim();
-        }
+        deliveryContainer.style.display = 'none';
+        mesaContainer.style.display = 'none';
+        if (deliveryZone) deliveryZone.value = '';
     }
-    saveAndRenderCart(); 
-}
-
-function addToCart(id, name, price) {
-    const existing = cart.find(i => i.id === id);
-    if (existing) { existing.quantity += 1; }
-    else { cart.push({ id, name, price, quantity: 1 }); }
     saveAndRenderCart();
-    if (!cartSidebar.classList.contains('active')) toggleCart();
 }
 
-function updateQuantity(id, change) {
-    const idx = cart.findIndex(i => i.id === id);
+function updateQuantity(cartKey, change) {
+    const idx = cart.findIndex(i => (i.cartKey || i.id) === cartKey);
     if (idx > -1) {
         cart[idx].quantity += change;
         if (cart[idx].quantity <= 0) cart.splice(idx, 1);
@@ -150,24 +393,35 @@ function updateQuantity(id, change) {
     saveAndRenderCart();
 }
 
+function removeItemFromCart(cartKey) {
+    cart = cart.filter(i => (i.cartKey || i.id) !== cartKey);
+    saveAndRenderCart();
+}
+
 function emptyCart() {
     if (confirm("¿Estás seguro de que deseas vaciar tu carrito?")) {
         cart = [];
-        document.getElementById('client-name').value = '';
-        document.getElementById('delivery-method').value = '';
-        document.getElementById('delivery-zone').value = '';
-        document.getElementById('location-details').value = '';
-        if (document.getElementById('map-coordinates')) document.getElementById('map-coordinates').value = '';
-        
-        toggleDeliveryZones(); 
         saveAndRenderCart();
     }
+}
+
+function getSelectedDeliveryCost() {
+    const deliveryMethod = document.getElementById('delivery-method');
+    const deliveryZone = document.getElementById('delivery-zone');
+    if (!deliveryMethod || deliveryMethod.value !== 'delivery' || !deliveryZone || !deliveryZone.value) {
+        return 0;
+    }
+    const selectedOpt = deliveryZone.options[deliveryZone.selectedIndex];
+    return selectedOpt && selectedOpt.dataset.price ? parseFloat(selectedOpt.dataset.price) : 0;
 }
 
 function saveAndRenderCart() {
     localStorage.setItem('cart_la_abuela', JSON.stringify(cart));
     cartItemsContainer.innerHTML = '';
     let total = 0, totalItems = 0;
+
+    const floatingBar = document.getElementById('floating-cart-bar');
+    const floatingSummary = document.getElementById('floating-cart-summary');
 
     if (cart.length === 0) {
         cartItemsContainer.innerHTML = `
@@ -179,220 +433,372 @@ function saveAndRenderCart() {
         btnWhatsApp.style.opacity = '0.5';
         btnEmpty.style.display = 'none';
         cartTotalElement.innerText = `$0.00`;
+        if (floatingBar) floatingBar.style.display = 'none';
     } else {
         btnWhatsApp.disabled = false;
         btnWhatsApp.style.opacity = '1';
         btnEmpty.style.display = 'block';
-        
+
         cart.forEach(item => {
+            const key = item.cartKey || item.id;
             const subtotal = item.price * item.quantity;
             total += subtotal;
             totalItems += item.quantity;
+
+            const variantText = item.variant ? `<div class="cart-item-meta">Opción: <strong>${item.variant}</strong></div>` : '';
+            const extrasText = (item.extras && item.extras.length > 0)
+                ? `<div class="cart-item-meta">Extras: ${item.extras.map(e => `+${e.qty} ${e.nombre}`).join(', ')}</div>`
+                : '';
+            const noteText = item.note ? `<div class="cart-item-note">Nota: "${item.note}"</div>` : '';
+
             cartItemsContainer.innerHTML += `
                 <div class="cart-item">
-                    <div class="cart-item-title">${item.name}</div>
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+                        <div class="cart-item-title">${item.name}</div>
+                        <button class="btn-remove-item" onclick="removeItemFromCart('${key.replace(/'/g, "\\'")}')" title="Eliminar ítem">🗑️</button>
+                    </div>
+                    ${variantText}
+                    ${extrasText}
+                    ${noteText}
                     <div class="cart-item-controls">
                         <div class="qty-controls">
-                            <button class="qty-btn" onclick="updateQuantity('${item.id}', -1)">−</button>
+                            <button class="qty-btn" onclick="updateQuantity('${key.replace(/'/g, "\\'")}', -1)">−</button>
                             <span style="width:20px;text-align:center;font-weight:bold;">${item.quantity}</span>
-                            <button class="qty-btn" onclick="updateQuantity('${item.id}', 1)">+</button>
+                            <button class="qty-btn" onclick="updateQuantity('${key.replace(/'/g, "\\'")}', 1)">+</button>
                         </div>
                         <div class="item-price">$${subtotal.toFixed(2)}</div>
                     </div>
                 </div>`;
         });
 
-        const deliveryMethod = document.getElementById('delivery-method');
-        const deliveryZone = document.getElementById('delivery-zone');
-        let deliveryCost = 0;
-
-        if (deliveryMethod && deliveryMethod.value === 'delivery' && deliveryZone && deliveryZone.value !== '') {
-            deliveryCost = 3.00;
-        }
-
+        const deliveryCost = getSelectedDeliveryCost();
         const finalTotal = total + deliveryCost;
 
         if (deliveryCost > 0) {
             cartTotalElement.innerHTML = `
                 <div style="display: flex; flex-direction: column; text-align: right;">
                     <span style="font-size: 0.9rem; color: var(--text-muted); font-weight: normal;">Subtotal: $${total.toFixed(2)}</span>
-                    <span style="font-size: 0.9rem; color: var(--text-muted); font-weight: normal; margin-bottom: 5px;">Envío: $${deliveryCost.toFixed(2)}</span>
+                    <span style="font-size: 0.9rem; color: var(--text-muted); font-weight: normal; margin-bottom: 5px;">Envío (${document.getElementById('delivery-zone').value}): $${deliveryCost.toFixed(2)}</span>
                     <span>$${finalTotal.toFixed(2)}</span>
                 </div>
             `;
         } else {
             cartTotalElement.innerText = `$${finalTotal.toFixed(2)}`;
         }
+
+        if (floatingBar && floatingSummary) {
+            floatingBar.style.display = 'flex';
+            floatingSummary.textContent = `🛒 ${totalItems} ${totalItems === 1 ? 'producto' : 'productos'} · $${finalTotal.toFixed(2)}`;
+        }
     }
-    
+
     cartCountElement.innerText = totalItems;
 }
 
+// ==========================================
+// REGISTRO Y PERSISTENCIA DEL CLIENTE
+// ==========================================
+
+function normalizePhone(phone) {
+    return (phone || '').replace(/\D/g, '');
+}
+
+function loadSavedCustomer() {
+    const saved = JSON.parse(localStorage.getItem('cliente_la_abuela') || 'null');
+    if (!saved) return;
+
+    if (saved.nombre) document.getElementById('client-name').value = saved.nombre;
+    if (saved.telefono) document.getElementById('client-phone').value = saved.telefono;
+    if (saved.direccion) document.getElementById('client-address').value = saved.direccion;
+    if (saved.puntoReferencia) document.getElementById('client-reference').value = saved.puntoReferencia;
+    if (saved.zona) {
+        const zoneSel = document.getElementById('delivery-zone');
+        if (zoneSel) zoneSel.value = saved.zona;
+    }
+    if (saved.mapCoords) {
+        document.getElementById('map-coordinates').value = saved.mapCoords;
+        const indicator = document.getElementById('map-saved-indicator');
+        if (indicator) {
+            indicator.textContent = "📍 Ubicación en mapa guardada";
+            indicator.style.display = "block";
+        }
+    }
+
+    const banner = document.getElementById('saved-client-banner');
+    if (banner && saved.nombre) banner.style.display = 'flex';
+}
+
+function saveCustomerData(customerObj) {
+    localStorage.setItem('cliente_la_abuela', JSON.stringify(customerObj));
+    const cleanPhone = normalizePhone(customerObj.telefono);
+    if (cleanPhone.length >= 8) {
+        db.collection("clientes").doc(cleanPhone).set({
+            ...customerObj,
+            actualizado: firebase.firestore.FieldValue.serverTimestamp()
+        }, { merge: true }).catch(err => console.warn("No se pudo respaldar cliente:", err));
+    }
+}
+
+function clearSavedCustomer() {
+    localStorage.removeItem('cliente_la_abuela');
+    document.getElementById('client-name').value = '';
+    document.getElementById('client-phone').value = '';
+    document.getElementById('client-address').value = '';
+    document.getElementById('client-reference').value = '';
+    document.getElementById('map-coordinates').value = '';
+    const indicator = document.getElementById('map-saved-indicator');
+    if (indicator) indicator.style.display = 'none';
+    const banner = document.getElementById('saved-client-banner');
+    if (banner) banner.style.display = 'none';
+}
+
+async function lookupCustomerByPhone() {
+    let phoneInput = document.getElementById('client-phone').value.trim();
+    if (!phoneInput) {
+        phoneInput = prompt("Ingresa tu número de teléfono para buscar tus datos guardados:") || '';
+    }
+    const cleanPhone = normalizePhone(phoneInput);
+    if (cleanPhone.length < 8) {
+        alert("Ingresa un número de teléfono válido (mínimo 8 dígitos).");
+        return;
+    }
+
+    try {
+        const doc = await db.collection("clientes").doc(cleanPhone).get();
+        if (doc.exists) {
+            const data = doc.data();
+            localStorage.setItem('cliente_la_abuela', JSON.stringify(data));
+            loadSavedCustomer();
+            saveAndRenderCart();
+            alert(`¡Bienvenido de vuelta, ${data.nombre || ''}! Tus datos han sido cargados.`);
+        } else {
+            alert("No encontramos un pedido previo con ese número. Completa tus datos esta vez y quedarán guardados para la próxima.");
+        }
+    } catch (e) {
+        console.error(e);
+        alert("No se pudieron consultar los datos en este momento.");
+    }
+}
+
+// ==========================================
+// ENVÍO POR WHATSAPP Y REGISTRO
+// ==========================================
+
 async function sendWhatsApp() {
-    const clientName = document.getElementById('client-name').value;
+    const clientName = document.getElementById('client-name').value.trim();
+    const clientPhone = document.getElementById('client-phone').value.trim();
     const deliveryMethod = document.getElementById('delivery-method').value;
     const deliveryZone = document.getElementById('delivery-zone').value;
-    const locationDetails = document.getElementById('location-details').value;
+    const clientAddress = document.getElementById('client-address').value.trim();
+    const clientReference = document.getElementById('client-reference').value.trim();
+    const tableNumber = document.getElementById('table-number').value.trim();
+    const locationDetails = document.getElementById('location-details').value.trim();
     const paymentMethod = document.getElementById('payment-method').value;
+    const mapCoords = document.getElementById('map-coordinates').value;
 
-    if (cart.length === 0 || !clientName || !deliveryMethod) {
-        alert("Por favor completa tu nombre y el método de entrega.");
+    if (cart.length === 0) {
+        alert("Tu carrito está vacío.");
         return;
     }
-    
-    if (deliveryMethod === 'delivery' && !deliveryZone) {
-        alert("Por favor selecciona tu zona de entrega.");
+
+    if (!clientName || normalizePhone(clientPhone).length < 8 || !deliveryMethod) {
+        alert("Por favor completa tu nombre, un teléfono válido y el método de entrega.");
         return;
     }
+
+    if (deliveryMethod === 'delivery') {
+        if (!deliveryZone) {
+            alert("Por favor selecciona tu zona de entrega.");
+            return;
+        }
+        if (!clientAddress) {
+            alert("La dirección escrita es OBLIGATORIA para pedidos a domicilio.");
+            document.getElementById('client-address').focus();
+            return;
+        }
+        if (!clientReference) {
+            alert("El punto de referencia es OBLIGATORIO para pedidos a domicilio.");
+            document.getElementById('client-reference').focus();
+            return;
+        }
+    }
+
+    // Guardar cliente automáticamente para próximos pedidos
+    saveCustomerData({
+        nombre: clientName,
+        telefono: clientPhone,
+        zona: deliveryZone,
+        direccion: clientAddress,
+        puntoReferencia: clientReference,
+        mapCoords: mapCoords
+    });
 
     const subtotalOrder = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-    const deliveryCost = (deliveryMethod === 'delivery' && deliveryZone !== '') ? 3.00 : 0;
+    const deliveryCost = getSelectedDeliveryCost();
     const totalOrder = (subtotalOrder + deliveryCost).toFixed(2);
 
-    const phone = "50372701971"; 
-    
+    const phone = "50372701971";
+
     let messageText = `*NUEVO PEDIDO: LA ABUELA COCINA URBANA*\n\n`;
     messageText += `*Cliente:* ${clientName}\n`;
-    
+    messageText += `*Teléfono:* ${clientPhone}\n`;
+
     if (deliveryMethod === 'delivery') {
-        messageText += `*Modalidad:* Delivery (${deliveryZone})\n\n`;
+        messageText += `*Modalidad:* Delivery (${deliveryZone})\n`;
+        messageText += `*Dirección:* ${clientAddress}\n`;
+        messageText += `*Referencia:* ${clientReference}\n\n`;
+    } else if (deliveryMethod === 'mesa') {
+        messageText += `*Modalidad:* Consumo en restaurante ${tableNumber ? `(Mesa ${tableNumber})` : ''}\n\n`;
     } else {
-        messageText += `*Modalidad:* ${deliveryMethod}\n\n`;
+        messageText += `*Modalidad:* Para llevar / Retirar en local\n\n`;
     }
-    
+
     cart.forEach(item => {
-        messageText += `${item.quantity}x ${item.name} - $${(item.price * item.quantity).toFixed(2)}\n`;
+        const variantStr = item.variant ? ` (${item.variant})` : '';
+        messageText += `• ${item.quantity}x ${item.name}${variantStr} - $${(item.price * item.quantity).toFixed(2)}\n`;
+        if (item.extras && item.extras.length > 0) {
+            messageText += `   Extras: ${item.extras.map(e => `+${e.qty} ${e.nombre}`).join(', ')}\n`;
+        }
+        if (item.note) {
+            messageText += `   Nota: _${item.note}_\n`;
+        }
     });
 
     if (deliveryCost > 0) {
         messageText += `\n*Subtotal:* $${subtotalOrder.toFixed(2)}\n`;
-        messageText += `*Costo de envío:* $${deliveryCost.toFixed(2)}\n`;
+        messageText += `*Costo de envío (${deliveryZone}):* $${deliveryCost.toFixed(2)}\n`;
     }
 
     messageText += `\n*TOTAL A PAGAR: $${totalOrder}*\n`;
     messageText += `*Pago:* ${paymentMethod}\n`;
-    
+
     if (locationDetails) {
-        let cleanNotes = locationDetails.replace('[📍 Ubicación fijada en mapa]', '').trim();
-        messageText += `*Notas:* ${cleanNotes}\n`;
+        messageText += `*Notas generales:* ${locationDetails}\n`;
     }
 
-    // AÑADIMOS EL ENLACE DEL MAPA SI EXISTE
-    const mapCoords = document.getElementById('map-coordinates');
-    if (deliveryMethod === 'delivery' && mapCoords && mapCoords.value !== '') {
-        messageText += `*Ver ubicación exacta en el mapa:* \n${mapCoords.value}\n`;
+    if (deliveryMethod === 'delivery' && mapCoords) {
+        messageText += `*Ubicación en mapa:* ${mapCoords}\n`;
     }
-    
+
     messageText += "\n¡Gracias por preferir a La Abuela!";
-    
-    const url = `https://wa.me/${phone}?text=${encodeURIComponent(messageText)}`;
-    
-    function openWhatsApp(url) {
-        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
-        
-        if (isIOS) {
-            const phone = "50372701971";
-            const message = url.split('?text=')[1];
-            const directUrl = `whatsapp://send?phone=${phone}&text=${message || ''}`;
-            
-            const startTime = Date.now();
-            window.location.href = directUrl;
-            
-            setTimeout(function() {
-                if (Date.now() - startTime < 1500) {
-                    window.location.href = url;
-                }
-            }, 1000);
-        } else {
-            window.open(url, '_blank');
-        }
-    }
 
-    openWhatsApp(url);
+    const url = `https://wa.me/${phone}?text=${encodeURIComponent(messageText)}`;
+
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+    if (isIOS) {
+        const directUrl = `whatsapp://send?phone=${phone}&text=${encodeURIComponent(messageText)}`;
+        const startTime = Date.now();
+        window.location.href = directUrl;
+        setTimeout(() => {
+            if (Date.now() - startTime < 1500) window.location.href = url;
+        }, 1000);
+    } else {
+        window.open(url, '_blank');
+    }
 
     // Registro en Google Sheets
     const orderData = {
         id_pedido: Date.now(),
         fecha: new Date().toLocaleString(),
-        cliente: clientName,
-        items: cart.map(item => `${item.quantity}x ${item.name}`).join(", "),
+        cliente: `${clientName} (${clientPhone})`,
+        items: cart.map(item => {
+            const v = item.variant ? ` [${item.variant}]` : '';
+            const ex = (item.extras && item.extras.length) ? ` +${item.extras.map(e => `${e.qty} ${e.nombre}`).join(',')}` : '';
+            const n = item.note ? ` (${item.note})` : '';
+            return `${item.quantity}x ${item.name}${v}${ex}${n}`;
+        }).join(" | "),
         total: totalOrder,
-        metodo_entrega: deliveryMethod === 'delivery' ? `Delivery: ${deliveryZone}` : deliveryMethod,
+        metodo_entrega: deliveryMethod === 'delivery' ? `Delivery: ${deliveryZone} ($${deliveryCost.toFixed(2)})` : deliveryMethod,
         pago: paymentMethod,
-        notas: locationDetails
+        notas: deliveryMethod === 'delivery' ? `${clientAddress} | Ref: ${clientReference} | ${locationDetails}` : locationDetails
     };
 
     fetch('https://sheetdb.io/api/v1/5r8sg0dmxgzp0', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ data: [orderData] })
-    }).catch(error => {
-        console.error("Error al registrar en Sheets:", error);
-    });
+    }).catch(error => console.error("Error al registrar en Sheets:", error));
 }
 
 // ==========================================
-// LÓGICA DEL MAPA (API OFICIAL DE GOOGLE MAPS)
+// MAPA Y VALIDACIÓN DE COBERTURA
 // ==========================================
 
 let map = null;
 let marker = null;
-// Coordenadas centradas por defecto en la zona de Ilopango / San Salvador
-let selectedLat = 13.7013;  
-let selectedLng = -89.1094; 
+let selectedLat = 13.7013;
+let selectedLng = -89.1094;
 let isMapApiLoaded = false;
 let mapInitialized = false;
 
-// Esta función es llamada por Google Maps cuando el script termina de cargar
 function initMap() {
-    console.log("Google Maps API cargada correctamente");
     isMapApiLoaded = true;
-    console.log("isMapApiLoaded:", isMapApiLoaded);
+}
+
+function calculateDistanceKm(lat1, lon1, lat2, lon2) {
+    const R = 6371;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) ** 2 +
+              Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+              Math.sin(dLon / 2) ** 2;
+    return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
+function updateCoverageStatus() {
+    const statusBox = document.getElementById('map-coverage-status');
+    const confirmBtn = document.getElementById('btn-confirm-map');
+    if (!statusBox) return true;
+
+    const dist = calculateDistanceKm(
+        deliveryConfig.restaurantLat,
+        deliveryConfig.restaurantLng,
+        selectedLat,
+        selectedLng
+    );
+
+    const withinCoverage = dist <= deliveryConfig.maxRadiusKm;
+    if (withinCoverage) {
+        statusBox.className = 'map-coverage-status ok';
+        statusBox.textContent = `✅ Dentro de zona de cobertura (~${dist.toFixed(1)} km del local).`;
+        if (confirmBtn) confirmBtn.disabled = false;
+    } else {
+        statusBox.className = 'map-coverage-status warn';
+        statusBox.textContent = `⚠️ Ubicación a ${dist.toFixed(1)} km (fuera del radio máximo de ${deliveryConfig.maxRadiusKm} km).`;
+        if (confirmBtn) confirmBtn.disabled = false;
+    }
+    return withinCoverage;
 }
 
 function openMapModal() {
-    console.log("Abriendo modal del mapa");
     const modal = document.getElementById('map-modal');
     const overlay = document.getElementById('map-overlay');
-    
-    if (!modal) {
-        console.error("No se encontró el modal del mapa");
-        return;
-    }
-    
+    if (!modal) return;
+
+    selectedLat = deliveryConfig.restaurantLat;
+    selectedLng = deliveryConfig.restaurantLng;
+
     modal.style.display = 'block';
     overlay.classList.add('active');
 
-    // Pequeño retraso para asegurar que el modal sea visible
     setTimeout(() => {
         if (!isMapApiLoaded) {
-            alert("El mapa aún está cargando. Por favor, espera unos segundos e inténtalo de nuevo.");
+            alert("El mapa aún está cargando. Espera unos segundos e inténtalo de nuevo.");
             closeMapModal();
             return;
         }
 
         const mapContainer = document.getElementById("delivery-map");
-        if (!mapContainer) {
-            console.error("No se encontró el contenedor del mapa");
-            return;
-        }
-        
-        console.log("Contenedor del mapa visible:", mapContainer.offsetWidth + "x" + mapContainer.offsetHeight);
-        
         if (!mapInitialized) {
-            console.log("Inicializando mapa por primera vez");
-            
             try {
-                // Crear el mapa
                 map = new google.maps.Map(mapContainer, {
                     center: { lat: selectedLat, lng: selectedLng },
-                    zoom: 15,
+                    zoom: 14,
                     mapTypeControl: false,
                     streetViewControl: false,
                     fullscreenControl: false
                 });
 
-                // Crear el marcador
                 marker = new google.maps.Marker({
                     position: { lat: selectedLat, lng: selectedLng },
                     map: map,
@@ -400,219 +806,129 @@ function openMapModal() {
                     animation: google.maps.Animation.DROP
                 });
 
-                // Evento cuando se arrastra el marcador
+                // Círculo visual de cobertura
+                new google.maps.Circle({
+                    strokeColor: "#D4A847",
+                    strokeOpacity: 0.6,
+                    strokeWeight: 1.5,
+                    fillColor: "#D4A847",
+                    fillOpacity: 0.08,
+                    map: map,
+                    center: { lat: deliveryConfig.restaurantLat, lng: deliveryConfig.restaurantLng },
+                    radius: deliveryConfig.maxRadiusKm * 1000
+                });
+
                 marker.addListener("dragend", () => {
-                    const position = marker.getPosition();
-                    selectedLat = position.lat();
-                    selectedLng = position.lng();
-                    console.log("Marcador arrastrado a:", selectedLat, selectedLng);
+                    const pos = marker.getPosition();
+                    selectedLat = pos.lat();
+                    selectedLng = pos.lng();
+                    updateCoverageStatus();
                 });
 
-                // Permitir clic en el mapa para mover el marcador
-                map.addListener("click", (mapsMouseEvent) => {
-                    const position = mapsMouseEvent.latLng;
-                    marker.setPosition(position);
-                    selectedLat = position.lat();
-                    selectedLng = position.lng();
-                    console.log("Mapa clickeado en:", selectedLat, selectedLng);
+                map.addListener("click", (e) => {
+                    marker.setPosition(e.latLng);
+                    selectedLat = e.latLng.lat();
+                    selectedLng = e.latLng.lng();
+                    updateCoverageStatus();
                 });
 
-                // Configurar el autocomplete
                 const input = document.getElementById("pac-input");
                 if (input && google.maps.places) {
                     const autocomplete = new google.maps.places.Autocomplete(input, {
                         componentRestrictions: { country: ["sv"] }
                     });
                     autocomplete.bindTo("bounds", map);
-
                     autocomplete.addListener("place_changed", () => {
                         const place = autocomplete.getPlace();
-                        if (!place.geometry || !place.geometry.location) {
-                            alert("No se encontró información para este lugar.");
-                            return;
-                        }
-
-                        if (place.geometry.viewport) {
-                            map.fitBounds(place.geometry.viewport);
-                        } else {
-                            map.setCenter(place.geometry.location);
-                            map.setZoom(17);
-                        }
-                        
+                        if (!place.geometry || !place.geometry.location) return;
+                        map.setCenter(place.geometry.location);
+                        map.setZoom(16);
                         marker.setPosition(place.geometry.location);
                         selectedLat = place.geometry.location.lat();
                         selectedLng = place.geometry.location.lng();
-                        console.log("Lugar seleccionado:", selectedLat, selectedLng);
+                        updateCoverageStatus();
                     });
                 }
-                
+
                 mapInitialized = true;
-                console.log("Mapa inicializado correctamente");
-                
-                // Forzar resize después de la inicialización
-                setTimeout(() => {
-                    google.maps.event.trigger(map, 'resize');
-                    map.setCenter({ lat: selectedLat, lng: selectedLng });
-                }, 100);
-                
+                updateCoverageStatus();
             } catch (error) {
                 console.error("Error al inicializar el mapa:", error);
-                alert("Error al cargar el mapa. Por favor, recarga la página.");
                 closeMapModal();
             }
         } else {
-            // Si el mapa ya existe, redimensionarlo y centrarlo
-            console.log("Redimensionando mapa existente");
             google.maps.event.trigger(map, 'resize');
-            
-            // Centrar el mapa con un pequeño retraso
             setTimeout(() => {
                 map.setCenter({ lat: selectedLat, lng: selectedLng });
                 marker.setPosition({ lat: selectedLat, lng: selectedLng });
+                updateCoverageStatus();
             }, 100);
         }
-        
     }, 300);
 }
 
 function closeMapModal() {
-    console.log("Cerrando modal del mapa");
     const modal = document.getElementById('map-modal');
     const overlay = document.getElementById('map-overlay');
-    
     if (modal) modal.style.display = 'none';
     if (overlay) overlay.classList.remove('active');
 }
 
-// Geolocalización por GPS
 function findMyLocation(event) {
-    console.log("Función findMyLocation llamada");
-    
-    // Manejar el evento correctamente
-    if (event) {
-        event.preventDefault();
-        event.stopPropagation();
-    }
-    
-    // Obtener el botón clickeado
-    let btn;
-    if (event && event.currentTarget) {
-        btn = event.currentTarget;
-    } else {
-        // Fallback: buscar el botón por su contenido
-        const buttons = document.querySelectorAll('#map-modal button');
-        for (let button of buttons) {
-            if (button.textContent.includes('Usar mi ubicación')) {
-                btn = button;
-                break;
-            }
-        }
-    }
-    
-    if (!btn) {
-        console.error("No se pudo encontrar el botón de geolocalización");
-        return;
-    }
-    
-    const originalText = btn.innerHTML;
-    btn.innerHTML = "⏳ Buscando...";
-    btn.disabled = true;
+    if (event) { event.preventDefault(); event.stopPropagation(); }
+    const btn = event ? event.currentTarget : null;
+    const originalText = btn ? btn.innerHTML : '';
+    if (btn) { btn.innerHTML = "⏳ Buscando..."; btn.disabled = true; }
 
-    // Verificar si el navegador soporta geolocalización
     if (!navigator.geolocation) {
-        alert("Tu navegador no soporta geolocalización. Usa un navegador moderno como Chrome, Firefox o Edge.");
-        btn.innerHTML = originalText;
-        btn.disabled = false;
+        alert("Tu navegador no soporta geolocalización.");
+        if (btn) { btn.innerHTML = originalText; btn.disabled = false; }
         return;
     }
-
-    // Verificar si el mapa está inicializado
-    if (!map || !marker) {
-        alert("El mapa no está listo aún. Espera un momento e inténtalo de nuevo.");
-        btn.innerHTML = originalText;
-        btn.disabled = false;
-        return;
-    }
-
-    console.log("Solicitando ubicación GPS...");
-
-    const options = {
-        enableHighAccuracy: true,
-        timeout: 15000,
-        maximumAge: 60000 // Permitir ubicación cacheada de hasta 1 minuto
-    };
 
     navigator.geolocation.getCurrentPosition(
         (position) => {
             selectedLat = position.coords.latitude;
             selectedLng = position.coords.longitude;
             const pos = { lat: selectedLat, lng: selectedLng };
-            
-            console.log("Ubicación GPS obtenida:", selectedLat, selectedLng);
-            
             map.setCenter(pos);
-            map.setZoom(17);
+            map.setZoom(16);
             marker.setPosition(pos);
-            
-            // Forzar un redimensionamiento
-            google.maps.event.trigger(map, 'resize');
-            
-            btn.innerHTML = "✅ ¡Ubicación encontrada!";
-            setTimeout(() => { 
-                btn.innerHTML = originalText; 
-                btn.disabled = false; 
-            }, 2000);
-        },
-        (error) => {
-            console.error("Error de geolocalización:", error);
-            let mensajeError = "No se pudo obtener tu ubicación. ";
-            
-            switch(error.code) {
-                case 1: // PERMISSION_DENIED
-                    mensajeError = "Permiso de ubicación denegado.\n\nPara activarlo:\n• Chrome/Firefox: Clic en el ícono 🔒 en la barra de direcciones\n• Activa 'Ubicación' y recarga la página";
-                    break;
-                case 2: // POSITION_UNAVAILABLE
-                    mensajeError = "Señal GPS no disponible. Verifica que el GPS de tu dispositivo esté activado.";
-                    break;
-                case 3: // TIMEOUT
-                    mensajeError = "Tiempo de búsqueda agotado. Intenta en un área con mejor señal.";
-                    break;
+            updateCoverageStatus();
+            if (btn) {
+                btn.innerHTML = "✅ ¡Ubicación encontrada!";
+                setTimeout(() => { btn.innerHTML = originalText; btn.disabled = false; }, 2000);
             }
-            
-            alert(mensajeError);
-            btn.innerHTML = originalText;
-            btn.disabled = false;
         },
-        options
+        () => {
+            alert("No se pudo obtener tu ubicación. Activa el GPS o mueve el pin manualmente.");
+            if (btn) { btn.innerHTML = originalText; btn.disabled = false; }
+        },
+        { enableHighAccuracy: true, timeout: 15000 }
     );
 }
 
-// Confirmar ubicación
 function confirmMapLocation() {
-    console.log("Confirmando ubicación");
-    
-    if (!selectedLat || !selectedLng) {
-        alert("Primero selecciona una ubicación en el mapa.");
+    const dist = calculateDistanceKm(
+        deliveryConfig.restaurantLat,
+        deliveryConfig.restaurantLng,
+        selectedLat,
+        selectedLng
+    );
+
+    if (dist > deliveryConfig.maxRadiusKm) {
+        alert(`Esta ubicación está a ${dist.toFixed(1)} km y supera nuestro radio de cobertura (${deliveryConfig.maxRadiusKm} km).\n\nPor favor selecciona un punto dentro del área marcada o escríbenos directo por WhatsApp para consultar envío especial.`);
         return;
     }
-    
+
     const googleMapsLink = `https://www.google.com/maps?q=${selectedLat},${selectedLng}`;
-    console.log("Link generado:", googleMapsLink);
-    
-    const mapCoordsInput = document.getElementById('map-coordinates');
-    if (mapCoordsInput) {
-        mapCoordsInput.value = googleMapsLink;
+    document.getElementById('map-coordinates').value = googleMapsLink;
+
+    const indicator = document.getElementById('map-saved-indicator');
+    if (indicator) {
+        indicator.textContent = "✅ Ubicación guardada dentro de cobertura";
+        indicator.style.display = "block";
     }
-    
-    const notesField = document.getElementById('location-details');
-    if (notesField) {
-        let currentNotes = notesField.value || '';
-        // Limpiar ubicaciones anteriores
-        currentNotes = currentNotes.replace(/\[📍 Ubicación fijada en mapa\]\n?/g, '').trim();
-        // Agregar la nueva ubicación
-        notesField.value = `[📍 Ubicación fijada en mapa]\n${currentNotes}`.trim();
-    }
-    
+
     closeMapModal();
-    alert("¡Ubicación guardada con éxito!");
 }
