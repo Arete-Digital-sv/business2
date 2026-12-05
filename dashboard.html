@@ -542,9 +542,18 @@
             }
         }
 
-        // ==========================================
+       // ==========================================
         // 2. CRUD EXTRAS (+)
         // ==========================================
+        function escapeExtraHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
         async function cargarExtrasAdmin() {
             try {
                 const doc = await db.collection("configuracion").doc("extras").get();
@@ -560,6 +569,7 @@
                 }
             } catch (error) {
                 console.error("Error cargando extras:", error);
+                alert("No se pudieron cargar los extras desde Firebase: " + error.message);
             }
             renderExtrasAdmin();
         }
@@ -567,17 +577,38 @@
         function renderExtrasAdmin() {
             const container = document.getElementById('lista-extras-admin');
             container.innerHTML = adminExtras.length ? '' : '<p style="color: var(--text-muted);">No hay extras configurados.</p>';
+
             adminExtras.forEach((ext, i) => {
+                const activo = ext.activo !== false;
                 container.innerHTML += `
-                    <div class="admin-list-row">
-                        <div>
-                            <strong>${ext.nombre}</strong> · <span style="color:var(--gold);">$${Number(ext.precio).toFixed(2)}</span>
-                            <small style="margin-left:8px; color:${ext.activo !== false ? '#25D366' : '#ff5252'};">${ext.activo !== false ? 'Activo' : 'Pausado'}</small>
+                    <div class="admin-list-row" style="flex-direction: column; align-items: stretch; gap: 10px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+                            <div>
+                                <strong>${escapeExtraHtml(ext.nombre)}</strong> · <span style="color:var(--gold);">$${Number(ext.precio).toFixed(2)}</span>
+                                <small style="margin-left:8px; color:${activo ? '#25D366' : '#ff5252'};">${activo ? 'Activo' : 'Pausado'}</small>
+                            </div>
+                            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                                <button type="button" class="btn-admin btn-edit" onclick="abrirEdicionExtra(${i})">✎ Editar</button>
+                                <button type="button" class="btn-admin btn-pause" onclick="toggleExtra(${i})">${activo ? 'Pausar' : 'Activar'}</button>
+                                <button type="button" class="btn-admin btn-delete" onclick="eliminarExtra(${i})">🗑</button>
+                            </div>
                         </div>
-                        <div style="display:flex; gap:8px;">
-                            <button class="btn-admin btn-edit" onclick="editarExtra(${i})">✎ Precio</button>
-                            <button class="btn-admin btn-pause" onclick="toggleExtra(${i})">${ext.activo !== false ? 'Pausar' : 'Activar'}</button>
-                            <button class="btn-admin btn-delete" onclick="eliminarExtra(${i})">🗑</button>
+
+                        <div id="extra-edit-${i}" style="display:none; background:rgba(255,255,255,0.03); border:1px solid var(--border); border-radius:8px; padding:12px;">
+                            <div style="display:grid; grid-template-columns: 2fr 1fr; gap:10px; margin-bottom:10px;">
+                                <div>
+                                    <label style="display:block; font-size:0.78rem; color:var(--text-muted); margin-bottom:4px;">Nombre del extra</label>
+                                    <input type="text" id="edit-extra-nombre-${i}" class="form-input" style="margin-bottom:0;" placeholder="Ej: Guacamole">
+                                </div>
+                                <div>
+                                    <label style="display:block; font-size:0.78rem; color:var(--text-muted); margin-bottom:4px;">Precio ($)</label>
+                                    <input type="number" step="0.01" min="0" id="edit-extra-precio-${i}" class="form-input" style="margin-bottom:0;">
+                                </div>
+                            </div>
+                            <div style="display:flex; justify-content:flex-end; gap:8px;">
+                                <button type="button" class="btn-admin" onclick="cerrarEdicionExtra(${i})">Cancelar</button>
+                                <button type="button" class="btn-admin btn-edit" onclick="guardarEdicionExtra(${i})">💾 Guardar cambios</button>
+                            </div>
                         </div>
                     </div>
                 `;
@@ -585,28 +616,75 @@
         }
 
         async function guardarExtrasFirestore() {
-            await db.collection("configuracion").doc("extras").set({ items: adminExtras });
-            renderExtrasAdmin();
+            try {
+                await db.collection("configuracion").doc("extras").set({ items: adminExtras });
+                renderExtrasAdmin();
+                return true;
+            } catch (error) {
+                console.error("Error guardando extras:", error);
+                alert("Error al guardar extras en Firebase (" + error.code + "): " + error.message);
+                await cargarExtrasAdmin();
+                return false;
+            }
         }
 
         async function agregarExtra() {
             const nombre = document.getElementById('extra-nombre').value.trim();
             const precio = parseFloat(document.getElementById('extra-precio').value);
-            if (!nombre || isNaN(precio)) { alert("Completa nombre y precio válido."); return; }
+            if (!nombre || isNaN(precio) || precio < 0) {
+                alert("Completa nombre y precio válido.");
+                return;
+            }
 
             adminExtras.push({ id: 'ext_' + Date.now(), nombre, precio, activo: true });
-            await guardarExtrasFirestore();
-            document.getElementById('extra-nombre').value = '';
-            document.getElementById('extra-precio').value = '';
+            const ok = await guardarExtrasFirestore();
+            if (ok) {
+                document.getElementById('extra-nombre').value = '';
+                document.getElementById('extra-precio').value = '';
+            }
         }
 
-        async function editarExtra(idx) {
-            const nuevoPrecio = prompt(`Nuevo precio para "${adminExtras[idx].nombre}":`, adminExtras[idx].precio);
-            if (nuevoPrecio === null) return;
-            const parsed = parseFloat(nuevoPrecio);
-            if (!isNaN(parsed) && parsed >= 0) {
-                adminExtras[idx].precio = parsed;
-                await guardarExtrasFirestore();
+        function abrirEdicionExtra(idx) {
+            const ext = adminExtras[idx];
+            const panel = document.getElementById(`extra-edit-${idx}`);
+            if (!ext || !panel) return;
+
+            if (panel.style.display === 'block') {
+                panel.style.display = 'none';
+                return;
+            }
+
+            document.getElementById(`edit-extra-nombre-${idx}`).value = ext.nombre || '';
+            document.getElementById(`edit-extra-precio-${idx}`).value = ext.precio ?? 0;
+            panel.style.display = 'block';
+        }
+
+        function cerrarEdicionExtra(idx) {
+            const panel = document.getElementById(`extra-edit-${idx}`);
+            if (panel) panel.style.display = 'none';
+        }
+
+        async function guardarEdicionExtra(idx) {
+            const ext = adminExtras[idx];
+            if (!ext) return;
+
+            const nombre = document.getElementById(`edit-extra-nombre-${idx}`).value.trim();
+            const precio = parseFloat(document.getElementById(`edit-extra-precio-${idx}`).value);
+
+            if (!nombre || isNaN(precio) || precio < 0) {
+                alert("Ingresa un nombre y precio válidos.");
+                return;
+            }
+
+            adminExtras[idx] = {
+                ...ext,
+                nombre,
+                precio
+            };
+
+            const ok = await guardarExtrasFirestore();
+            if (ok) {
+                alert("¡Extra actualizado!");
             }
         }
 
@@ -621,7 +699,6 @@
                 await guardarExtrasFirestore();
             }
         }
-
         // ==========================================
         // 3. CRUD ZONAS Y PRECIOS DE DELIVERY
         // ==========================================
