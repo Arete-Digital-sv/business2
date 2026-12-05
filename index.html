@@ -230,13 +230,14 @@
 
                 <!-- Campos exclusivos de Delivery -->
                 <div id="delivery-fields-container" style="display: none;">
+                    <label class="form-label" for="client-address">Dirección exacta (OBLIGATORIA) <span style="color:#ff5252;">*</span>:</label>
+                    <textarea id="client-address" class="form-input" style="min-height: 58px; margin-bottom: 12px;" placeholder="Ej: Urb. Altavista, polígono 5, pasaje/calle, casa #12..." oninput="handleAddressInput()"></textarea>
+
                     <label class="form-label" for="delivery-zone">Zona de Entrega <span style="color:#ff5252;">*</span>:</label>
-                    <select id="delivery-zone" class="form-input" onchange="saveAndRenderCart()">
+                    <select id="delivery-zone" class="form-input" style="margin-bottom: 6px;" onchange="handleManualZoneChange()">
                         <option value="">Cargando zonas...</option>
                     </select>
-
-                    <label class="form-label" for="client-address">Dirección exacta (OBLIGATORIA) <span style="color:#ff5252;">*</span>:</label>
-                    <textarea id="client-address" class="form-input" style="min-height: 58px;" placeholder="Colonia, pasaje/calle, número de casa..."></textarea>
+                    <small id="zone-match-status" style="display: none; margin-bottom: 14px; font-size: 0.82rem; line-height: 1.35;"></small>
 
                     <label class="form-label" for="client-reference">Punto de referencia (OBLIGATORIO) <span style="color:#ff5252;">*</span>:</label>
                     <input type="text" id="client-reference" class="form-input" placeholder="Ej: Portón negro frente a tienda El Sol">
