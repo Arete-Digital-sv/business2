@@ -700,8 +700,18 @@
             }
         }
         // ==========================================
+        // ==========================================
         // 3. CRUD ZONAS Y PRECIOS DE DELIVERY
         // ==========================================
+        function escapeZonaHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
         async function cargarDeliveryAdmin() {
             try {
                 const doc = await db.collection("configuracion").doc("delivery").get();
@@ -716,6 +726,7 @@
                 }
             } catch (error) {
                 console.error("Error cargando delivery:", error);
+                alert("No se pudo cargar la configuración de delivery: " + error.message);
             }
             document.getElementById('rest-lat').value = adminDelivery.restaurantLat;
             document.getElementById('rest-lng').value = adminDelivery.restaurantLng;
@@ -725,18 +736,39 @@
 
         function renderZonasAdmin() {
             const container = document.getElementById('lista-zonas-admin');
-            container.innerHTML = '';
+            container.innerHTML = adminDelivery.zonas.length ? '' : '<p style="color: var(--text-muted);">No hay zonas configuradas.</p>';
+
             adminDelivery.zonas.forEach((z, i) => {
+                const activa = z.activa !== false;
                 container.innerHTML += `
-                    <div class="admin-list-row">
-                        <div>
-                            <strong>${z.nombre}</strong> · <span style="color:var(--gold);">$${Number(z.precio).toFixed(2)}</span>
-                            <small style="margin-left:8px; color:${z.activa !== false ? '#25D366' : '#ff5252'};">${z.activa !== false ? 'Activa' : 'Pausada'}</small>
+                    <div class="admin-list-row" style="flex-direction: column; align-items: stretch; gap: 10px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+                            <div>
+                                <strong>${escapeZonaHtml(z.nombre)}</strong> · <span style="color:var(--gold);">$${Number(z.precio).toFixed(2)}</span>
+                                <small style="margin-left:8px; color:${activa ? '#25D366' : '#ff5252'};">${activa ? 'Activa' : 'Pausada'}</small>
+                            </div>
+                            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                                <button type="button" class="btn-admin btn-edit" onclick="abrirEdicionZona(${i})">✎ Editar</button>
+                                <button type="button" class="btn-admin btn-pause" onclick="toggleZona(${i})">${activa ? 'Pausar' : 'Activar'}</button>
+                                <button type="button" class="btn-admin btn-delete" onclick="eliminarZona(${i})">🗑</button>
+                            </div>
                         </div>
-                        <div style="display:flex; gap:8px;">
-                            <button class="btn-admin btn-edit" onclick="editarPrecioZona(${i})">✎ Cambiar $</button>
-                            <button class="btn-admin btn-pause" onclick="toggleZona(${i})">${z.activa !== false ? 'Pausar' : 'Activar'}</button>
-                            <button class="btn-admin btn-delete" onclick="eliminarZona(${i})">🗑</button>
+
+                        <div id="zona-edit-${i}" style="display:none; background:rgba(255,255,255,0.03); border:1px solid var(--border); border-radius:8px; padding:12px;">
+                            <div style="display:grid; grid-template-columns: 2fr 1fr; gap:10px; margin-bottom:10px;">
+                                <div>
+                                    <label style="display:block; font-size:0.78rem; color:var(--text-muted); margin-bottom:4px;">Nombre de la zona</label>
+                                    <input type="text" id="edit-zona-nombre-${i}" class="form-input" style="margin-bottom:0;" placeholder="Ej: San Bartolo">
+                                </div>
+                                <div>
+                                    <label style="display:block; font-size:0.78rem; color:var(--text-muted); margin-bottom:4px;">Tarifa de envío ($)</label>
+                                    <input type="number" step="0.01" min="0" id="edit-zona-precio-${i}" class="form-input" style="margin-bottom:0;">
+                                </div>
+                            </div>
+                            <div style="display:flex; justify-content:flex-end; gap:8px;">
+                                <button type="button" class="btn-admin" onclick="cerrarEdicionZona(${i})">Cancelar</button>
+                                <button type="button" class="btn-admin btn-edit" onclick="guardarEdicionZona(${i})">💾 Guardar cambios</button>
+                            </div>
                         </div>
                     </div>
                 `;
@@ -744,36 +776,83 @@
         }
 
         async function guardarDeliveryFirestore() {
-            await db.collection("configuracion").doc("delivery").set(adminDelivery);
-            renderZonasAdmin();
+            try {
+                await db.collection("configuracion").doc("delivery").set(adminDelivery);
+                renderZonasAdmin();
+                return true;
+            } catch (error) {
+                console.error("Error guardando delivery:", error);
+                alert("Error al guardar delivery en Firebase (" + error.code + "): " + error.message);
+                await cargarDeliveryAdmin();
+                return false;
+            }
         }
 
         async function guardarCobertura() {
             adminDelivery.restaurantLat = parseFloat(document.getElementById('rest-lat').value) || 13.714188;
             adminDelivery.restaurantLng = parseFloat(document.getElementById('rest-lng').value) || -89.107313;
             adminDelivery.maxRadiusKm = parseFloat(document.getElementById('rest-radius').value) || 12;
-            await guardarDeliveryFirestore();
-            alert("Cobertura actualizada.");
+            const ok = await guardarDeliveryFirestore();
+            if (ok) alert("Cobertura actualizada.");
         }
 
         async function agregarZonaDelivery() {
             const nombre = document.getElementById('zona-nombre').value.trim();
             const precio = parseFloat(document.getElementById('zona-precio').value);
-            if (!nombre || isNaN(precio)) { alert("Ingresa nombre de zona y costo válido."); return; }
+            if (!nombre || isNaN(precio) || precio < 0) {
+                alert("Ingresa nombre de zona y costo válido.");
+                return;
+            }
 
             adminDelivery.zonas.push({ nombre, precio, activa: true });
-            await guardarDeliveryFirestore();
-            document.getElementById('zona-nombre').value = '';
-            document.getElementById('zona-precio').value = '';
+            const ok = await guardarDeliveryFirestore();
+            if (ok) {
+                document.getElementById('zona-nombre').value = '';
+                document.getElementById('zona-precio').value = '';
+            }
         }
 
-        async function editarPrecioZona(idx) {
-            const nuevo = prompt(`Nuevo costo de delivery para "${adminDelivery.zonas[idx].nombre}" ($):`, adminDelivery.zonas[idx].precio);
-            if (nuevo === null) return;
-            const parsed = parseFloat(nuevo);
-            if (!isNaN(parsed) && parsed >= 0) {
-                adminDelivery.zonas[idx].precio = parsed;
-                await guardarDeliveryFirestore();
+        function abrirEdicionZona(idx) {
+            const zona = adminDelivery.zonas[idx];
+            const panel = document.getElementById(`zona-edit-${idx}`);
+            if (!zona || !panel) return;
+
+            if (panel.style.display === 'block') {
+                panel.style.display = 'none';
+                return;
+            }
+
+            document.getElementById(`edit-zona-nombre-${idx}`).value = zona.nombre || '';
+            document.getElementById(`edit-zona-precio-${idx}`).value = zona.precio ?? 0;
+            panel.style.display = 'block';
+        }
+
+        function cerrarEdicionZona(idx) {
+            const panel = document.getElementById(`zona-edit-${idx}`);
+            if (panel) panel.style.display = 'none';
+        }
+
+        async function guardarEdicionZona(idx) {
+            const zona = adminDelivery.zonas[idx];
+            if (!zona) return;
+
+            const nombre = document.getElementById(`edit-zona-nombre-${idx}`).value.trim();
+            const precio = parseFloat(document.getElementById(`edit-zona-precio-${idx}`).value);
+
+            if (!nombre || isNaN(precio) || precio < 0) {
+                alert("Ingresa un nombre de zona y una tarifa válida.");
+                return;
+            }
+
+            adminDelivery.zonas[idx] = {
+                ...zona,
+                nombre,
+                precio
+            };
+
+            const ok = await guardarDeliveryFirestore();
+            if (ok) {
+                alert("¡Zona y tarifa actualizadas!");
             }
         }
 
@@ -788,8 +867,6 @@
                 await guardarDeliveryFirestore();
             }
         }
-
-        // ==========================================
 // ==========================================
         // 4. CRUD MENÚS DE EVENTOS
         // ==========================================
