@@ -154,8 +154,8 @@
             <div class="admin-card-box">
                 <h3 style="color: var(--gold); margin-bottom: 15px;">Configuración de Cobertura del Restaurante</h3>
                 <div class="form-row">
-                    <div><label class="form-label">Latitud del Local</label><input type="number" id="rest-lat" class="form-input" step="0.0001"></div>
-                    <div><label class="form-label">Longitud del Local</label><input type="number" id="rest-lng" class="form-input" step="0.0001"></div>
+                    <div><label class="form-label">Latitud del Local</label><input type="number" id="rest-lat" class="form-input" step="0.000001"></div>
+                    <div><label class="form-label">Longitud del Local</label><input type="number" id="rest-lng" class="form-input" step="0.000001"></div>
                     <div><label class="form-label">Radio Máximo de Cobertura (km)</label><input type="number" id="rest-radius" class="form-input" step="0.5"></div>
                 </div>
                 <button onclick="guardarCobertura()" class="btn-gold">Guardar Cobertura</button>
@@ -267,8 +267,8 @@
         let adminProductsMap = {};
         let adminExtras = [];
         let adminDelivery = {
-            restaurantLat: 13.7013,
-            restaurantLng: -89.1094,
+            restaurantLat: 13.714188,
+            restaurantLng: -89.107313,
             maxRadiusKm: 12,
             zonas: [
                 { nombre: "San Bartolo", precio: 2.00, activa: true },
@@ -312,7 +312,6 @@
             evt.currentTarget.classList.add('active');
         }
 
-        // Convierte y comprime la foto a un Data URL ligero para guardarlo directo en Firestore (Plan Spark $0)
         function compressImageToDataURL(file, maxWidth = 600, quality = 0.65) {
             return new Promise((resolve, reject) => {
                 const reader = new FileReader();
@@ -349,7 +348,7 @@
         }
 
         // ==========================================
-        // 1. CRUD MENÚ DEL LOCAL (Sin Firebase Storage)
+        // 1. CRUD MENÚ DEL LOCAL (Plan Spark $0)
         // ==========================================
         async function guardarPlato() {
             const btnSubmit = document.getElementById('btn-guardar-plato');
@@ -632,8 +631,8 @@
                 if (doc.exists) {
                     const d = doc.data();
                     adminDelivery = {
-                        restaurantLat: d.restaurantLat || 13.7013,
-                        restaurantLng: d.restaurantLng || -89.1094,
+                        restaurantLat: d.restaurantLat || 13.714188,
+                        restaurantLng: d.restaurantLng || -89.107313,
                         maxRadiusKm: d.maxRadiusKm || 12,
                         zonas: Array.isArray(d.zonas) ? d.zonas : adminDelivery.zonas
                     };
@@ -673,8 +672,8 @@
         }
 
         async function guardarCobertura() {
-            adminDelivery.restaurantLat = parseFloat(document.getElementById('rest-lat').value) || 13.7013;
-            adminDelivery.restaurantLng = parseFloat(document.getElementById('rest-lng').value) || -89.1094;
+            adminDelivery.restaurantLat = parseFloat(document.getElementById('rest-lat').value) || 13.714188;
+            adminDelivery.restaurantLng = parseFloat(document.getElementById('rest-lng').value) || -89.107313;
             adminDelivery.maxRadiusKm = parseFloat(document.getElementById('rest-radius').value) || 12;
             await guardarDeliveryFirestore();
             alert("Cobertura actualizada.");
@@ -725,7 +724,7 @@
 
                 const snap = await db.collection("menus_eventos").orderBy("orden").get();
                 const container = document.getElementById('lista-eventos-admin');
-                container.innerHTML = snap.empty ? '<p style="color:var(--text-muted);">Aún no hay menús personalizados cargados (se mostrarán los de respaldo hasta que agregues uno).</p>' : '';
+                container.innerHTML = snap.empty ? '<p style="color:var(--text-muted);">Aún no hay menús de eventos agregados. Crea uno arriba para que aparezca en el sitio web.</p>' : '';
 
                 snap.forEach(doc => {
                     const ev = doc.data();
