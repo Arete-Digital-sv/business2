@@ -4,9 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>La Abuela Cocina Urbana | Menú y Pedidos</title>
-    
+
     <link rel="icon" type="image/png" href="img/logo.png">
-    
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 </head>
@@ -14,13 +13,21 @@
 
     <header>
         <nav>
-            <a href="#" class="logo-container">
+            <a href="#menu-pedidos" class="logo-container">
                 <img src="img/logo.png" alt="Logo La Abuela" class="logo-img">
                 <div class="logo-text-wrap">
                     <span class="logo-tag">Cocina Urbana</span>
                     <span class="logo-name">La Abuela</span>
                 </div>
             </a>
+
+            <div class="nav-links">
+                <a href="#menu-pedidos">Menú</a>
+                <a href="#eventos">Eventos</a>
+                <a href="#nosotros">Nosotros</a>
+                <a href="#ubicacion">Ubicación</a>
+            </div>
+
             <button class="cart-btn" onclick="toggleCart()">
                 🛒 Mi pedido <span class="cart-badge" id="cart-count">0</span>
             </button>
@@ -28,14 +35,34 @@
     </header>
 
     <main>
-        <section class="hero">
-            <div class="hero-content">
-                <h1>El sabor de casa, a tu mesa</h1>
-                <p>Descubre nuestro menú urbano, desde platillos tradicionales hasta las mejores burgers de la ciudad.</p>
+        <!-- 1. PRIMERO: MENÚ DE PEDIDOS DEL LOCAL -->
+        <section id="menu-pedidos" class="menu-top-banner">
+            <div class="menu-header" style="padding-top: 28px;">
+                <span class="hero-kicker">El sabor de casa, a tu mesa</span>
+                <h2>MENÚ DE PEDIDOS</h2>
+                <p class="menu-subtitle">Elige tus platillos, personaliza tu proteína o extras y confirma tu pedido por WhatsApp.</p>
+                <div class="divider"></div>
+            </div>
+
+            <div class="category-tabs">
+                <button class="tab-btn active" onclick="openTab(event, 'tab-platillos')">Platillos</button>
+                <button class="tab-btn" onclick="openTab(event, 'tab-burgers')">Burgers & Papas</button>
+                <button class="tab-btn" onclick="openTab(event, 'tab-tacos')">Tacos & Nachos</button>
+                <button class="tab-btn" onclick="openTab(event, 'tab-tortas')">Tortas, Gringas & Burritos</button>
+                <button class="tab-btn" onclick="openTab(event, 'tab-bebidas')">Bebidas & Extras</button>
+            </div>
+
+            <div class="menu-wrapper">
+                <div id="tab-platillos" class="menu-tab active"><div class="menu-grid"></div></div>
+                <div id="tab-burgers" class="menu-tab"><div class="menu-grid"></div></div>
+                <div id="tab-tacos" class="menu-tab"><div class="menu-grid"></div></div>
+                <div id="tab-tortas" class="menu-tab"><div class="menu-grid"></div></div>
+                <div id="tab-bebidas" class="menu-tab"><div class="menu-grid"></div></div>
             </div>
         </section>
 
-        <section class="events-section">
+        <!-- 2. EVENTOS -->
+        <section id="eventos" class="events-section">
             <div class="events-content">
                 <div class="events-text">
                     <h2>¡Celebra con Nosotros!</h2>
@@ -44,58 +71,115 @@
                     <a href="./cotizar/index.html" class="btn-event" style="text-decoration: none; display: inline-flex; align-items: center; justify-content: center;">¡Cotiza aquí!</a>
                 </div>
                 <div class="events-image">
-                    <img src="img/evento.webp" alt="Evento en La Abuela">
+                    <img src="img/evento.webp" onerror="this.src='img/evento.WEBP'" alt="Evento en La Abuela">
                 </div>
             </div>
         </section>
 
-        <section style="max-width: 800px; margin: 40px auto; padding: 25px; background: var(--bg-card); border-radius: var(--radius); border: 1px solid var(--border); text-align: center; box-shadow: var(--shadow-sm);">
-            <h3 style="color: var(--gold); margin-bottom: 15px; font-family: 'Playfair Display', serif; font-size: 1.5rem;">Información del Establecimiento</h3>
-            <p style="margin-bottom: 8px; font-size: 1.05rem;"><strong>Horarios de salón:</strong> Miércoles a domingo de 3:00 p.m. a 9:30 p.m.</p>
-            <p style="margin-bottom: 15px; font-size: 1.05rem;"><strong>Delivery:</strong> 6:00 p.m. a 9:30 p.m.</p>
-            <p style="font-size: 0.9rem; color: var(--text-muted); background: rgba(255,255,255,0.05); display: inline-block; padding: 8px 15px; border-radius: 6px;"><em>* Nota: Recargo adicional dependiendo de zona de entrega.</em></p>
+        <!-- 3. QUIÉNES SOMOS -->
+        <section id="nosotros" class="about-section">
+            <div class="about-card">
+                <span class="section-tag">Nuestra Historia</span>
+                <h2>Quiénes Somos</h2>
+                <p>En <strong>La Abuela Cocina Urbana</strong> fusionamos recetas caseras tradicionales con el toque urbano que encanta a toda la familia. Cada hamburguesa, taco, torta y platillo se prepara al momento con ingredientes frescos, porciones generosas y el sazón auténtico de casa.</p>
+                <div class="about-highlights">
+                    <div class="highlight-item">
+                        <strong>🔥 Al momento</strong>
+                        <span>Preparación fresca en cada orden</span>
+                    </div>
+                    <div class="highlight-item">
+                        <strong>🛵 Delivery propio</strong>
+                        <span>Cobertura en zonas seleccionadas</span>
+                    </div>
+                    <div class="highlight-item">
+                        <strong>🎉 Eventos</strong>
+                        <span>Catering y paquetes a tu medida</span>
+                    </div>
+                </div>
+            </div>
         </section>
 
-        <div class="menu-header">
-            <h2>MENÚ DE PEDIDOS</h2>
-            <div class="divider"></div>
-        </div>
-
-        <div class="category-tabs">
-            <button class="tab-btn active" onclick="openTab(event, 'tab-platillos')">Platillos</button>
-            <button class="tab-btn" onclick="openTab(event, 'tab-burgers')">Burgers & Papas</button>
-            <button class="tab-btn" onclick="openTab(event, 'tab-tacos')">Tacos & Nachos</button>
-            <button class="tab-btn" onclick="openTab(event, 'tab-tortas')">Tortas, Gringas & Burritos</button>
-            <button class="tab-btn" onclick="openTab(event, 'tab-bebidas')">Bebidas & Extras</button>
-        </div>
-
-        
-        <div class="menu-wrapper">
-            
-            <div id="tab-platillos" class="menu-tab active">
-                <div class="menu-grid"></div> </div>
-
-            <div id="tab-burgers" class="menu-tab">
-                <div class="menu-grid"></div> </div>
-
-            <div id="tab-tacos" class="menu-tab">
-                <div class="menu-grid"></div> </div>
-
-            <div id="tab-tortas" class="menu-tab">
-                <div class="menu-grid"></div> </div>
-
-            <div id="tab-bebidas" class="menu-tab">
-                <div class="menu-grid"></div> </div>
-
-        </div>
-
-
+        <!-- 4. DIRECCIÓN Y HORARIOS DEL RESTAURANTE -->
+        <section id="ubicacion" class="location-section">
+            <div class="location-card">
+                <h3>Dirección y Horarios del Restaurante</h3>
+                <div class="location-grid">
+                    <div>
+                        <p><strong>📍 Dirección:</strong> San Bartolo / Ilopango, San Salvador, El Salvador</p>
+                        <p><strong>🕒 Horarios de salón:</strong> Miércoles a domingo de 3:00 p.m. a 9:30 p.m.</p>
+                        <p><strong>🛵 Horario de delivery:</strong> Miércoles a domingo de 6:00 p.m. a 9:30 p.m.</p>
+                        <p><strong>📱 WhatsApp:</strong> +503 7270-1971</p>
+                    </div>
+                    <div class="location-actions">
+                        <a href="https://www.google.com/maps?q=13.7013,-89.1094" target="_blank" rel="noopener" class="btn-event" style="text-decoration: none; font-size: 0.95rem; padding: 12px 24px;">
+                            📍 Cómo llegar en Google Maps
+                        </a>
+                        <p class="location-note">* El costo de delivery varía según tu zona de entrega.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
     </main>
 
     <footer>
         <p>© 2026 <strong>La Abuela Cocina Urbana</strong> · El Salvador.</p>
     </footer>
 
+    <!-- BARRA FLOTANTE DE PEDIDO (Móvil y Desktop cuando hay items) -->
+    <div id="floating-cart-bar" class="floating-cart-bar" onclick="toggleCart()" style="display: none;">
+        <span id="floating-cart-summary">🛒 0 productos</span>
+        <span class="floating-cart-cta">Ver pedido y confirmar →</span>
+    </div>
+
+    <!-- TOAST DE CONFIRMACIÓN -->
+    <div id="toast-notification" class="toast-notification"></div>
+
+    <!-- MODAL DE PERSONALIZACIÓN DE PRODUCTO -->
+    <div id="product-modal-overlay" class="overlay" onclick="closeProductModal()" style="z-index: 1500;"></div>
+    <div id="product-modal" class="product-modal">
+        <button class="btn-close modal-close-top" onclick="closeProductModal()">✕</button>
+        <div class="product-modal-header">
+            <img id="modal-product-img" src="" alt="" class="modal-product-thumb">
+            <div>
+                <h3 id="modal-product-name"></h3>
+                <p id="modal-product-desc" class="modal-product-desc"></p>
+                <span id="modal-product-base-price" class="product-price"></span>
+            </div>
+        </div>
+
+        <div class="product-modal-body">
+            <!-- Selector de proteína / opción -->
+            <div id="modal-variants-container" style="display: none; margin-bottom: 16px;">
+                <label class="form-label" style="color: var(--gold); font-weight: 600;">Elige tu proteína / opción: <span style="color:#ff5252;">*</span></label>
+                <div id="modal-variants-list" class="variants-grid"></div>
+            </div>
+
+            <!-- Extras con signo + -->
+            <div id="modal-extras-container" style="display: none; margin-bottom: 16px;">
+                <label class="form-label" style="color: var(--gold); font-weight: 600;">¿Deseas agregar algo extra?</label>
+                <div id="modal-extras-list" class="extras-list"></div>
+            </div>
+
+            <!-- Nota del ítem -->
+            <div style="margin-bottom: 16px;">
+                <label class="form-label" for="modal-item-note">Nota para este platillo (opcional):</label>
+                <input type="text" id="modal-item-note" class="form-input" style="margin-bottom: 0;" placeholder="Ej: Huevo bien cocido, sin cebolla, sin salsa...">
+            </div>
+        </div>
+
+        <div class="product-modal-footer">
+            <div class="qty-controls">
+                <button type="button" class="qty-btn" onclick="changeModalQty(-1)">−</button>
+                <span id="modal-qty" style="min-width: 24px; text-align: center; font-weight: 700;">1</span>
+                <button type="button" class="qty-btn" onclick="changeModalQty(1)">+</button>
+            </div>
+            <button type="button" id="btn-confirm-add" class="btn-confirm-add" onclick="confirmAddToCart()">
+                Agregar · $0.00
+            </button>
+        </div>
+    </div>
+
+    <!-- SIDEBAR CARRITO -->
     <div id="cart-overlay" class="overlay" onclick="toggleCart()"></div>
     <aside id="cart-sidebar" class="sidebar">
         <div class="sidebar-header">
@@ -105,11 +189,23 @@
         <div class="sidebar-body">
             <div id="cart-items" class="cart-items-container"></div>
             <div id="checkout-form" class="checkout-form">
-                <h3>Datos de Entrega</h3>
-                <label class="form-label" for="client-name">Tu Nombre:</label>
-                <input type="text" id="client-name" class="form-input" placeholder="Ej: Juan Pérez">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                    <h3 style="margin-bottom: 0;">Datos de Entrega</h3>
+                    <button type="button" onclick="lookupCustomerByPhone()" class="btn-mini-link">🔍 Recuperar mis datos</button>
+                </div>
 
-                <label class="form-label" for="delivery-method">Método de Entrega:</label>
+                <div id="saved-client-banner" class="saved-client-banner" style="display: none;">
+                    <span>✅ Datos guardados cargados</span>
+                    <button type="button" onclick="clearSavedCustomer()" class="btn-mini-link" style="color: #ff8a80;">Cambiar</button>
+                </div>
+
+                <label class="form-label" for="client-name">Tu Nombre <span style="color:#ff5252;">*</span>:</label>
+                <input type="text" id="client-name" class="form-input" placeholder="Ej: Juan Pérez" required>
+
+                <label class="form-label" for="client-phone">Teléfono / WhatsApp <span style="color:#ff5252;">*</span>:</label>
+                <input type="tel" id="client-phone" class="form-input" placeholder="Ej: 7000-0000" required>
+
+                <label class="form-label" for="delivery-method">Método de Entrega <span style="color:#ff5252;">*</span>:</label>
                 <select id="delivery-method" class="form-input" onchange="toggleDeliveryZones()">
                     <option value="">Seleccione una opción...</option>
                     <option value="delivery">Delivery</option>
@@ -117,32 +213,37 @@
                     <option value="mesa">Consumo en restaurante (Mesa)</option>
                 </select>
 
-                <div id="delivery-zones-container" style="display: none; margin-bottom: 15px;">
-                    <label class="form-label" for="delivery-zone">Zona de Entrega (Envío +$3.00):</label>
-                    <select id="delivery-zone" class="form-input" style="margin-bottom: 0;" onchange="saveAndRenderCart()">
-                        <option value="">Seleccione su zona...</option>
-                        <option value="San Bartolo">San Bartolo</option>
-                        <option value="Centro Urbano">Centro Urbano</option>
-                        <option value="Ilopango">Ilopango</option>
-                        <option value="Parte de San Martín">Parte de San Martín</option>
-                        <option value="Las Cimas #1">Las Cimas #1</option>
-                        <option value="Las Cimas #2">Las Cimas #2</option>
-                        <option value="Las Cimas #3">Las Cimas #3</option>
-                        <option value="Cumbres">Cumbres</option>
-                        <option value="Altavista">Altavista</option>
-                        <option value="Soyapango">Soyapango</option>
+                <!-- Campos exclusivos de Delivery -->
+                <div id="delivery-fields-container" style="display: none;">
+                    <label class="form-label" for="delivery-zone">Zona de Entrega <span style="color:#ff5252;">*</span>:</label>
+                    <select id="delivery-zone" class="form-input" onchange="saveAndRenderCart()">
+                        <option value="">Cargando zonas...</option>
                     </select>
+
+                    <label class="form-label" for="client-address">Dirección exacta (OBLIGATORIA) <span style="color:#ff5252;">*</span>:</label>
+                    <textarea id="client-address" class="form-input" style="min-height: 58px;" placeholder="Colonia, pasaje/calle, número de casa..."></textarea>
+
+                    <label class="form-label" for="client-reference">Punto de referencia (OBLIGATORIO) <span style="color:#ff5252;">*</span>:</label>
+                    <input type="text" id="client-reference" class="form-input" placeholder="Ej: Portón negro frente a tienda El Sol">
+
+                    <div id="map-button-container" style="margin-bottom: 15px;">
+                        <button type="button" onclick="openMapModal()" class="btn-map-trigger">
+                            📍 Fijar ubicación exacta en el mapa
+                        </button>
+                        <small id="map-saved-indicator" style="display: none; color: #25D366; margin-top: 6px; font-weight: 600;"></small>
+                        <input type="hidden" id="map-coordinates" value="">
+                    </div>
                 </div>
 
-                <div id="map-button-container" style="display: none; margin-bottom: 15px;">
-                    <button type="button" onclick="openMapModal()" style="background: var(--bg); color: var(--gold); border: 1px solid var(--gold); padding: 10px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%;">
-                        📍 Seleccionar ubicación exacta en el mapa
-                    </button>
-                    <input type="hidden" id="map-coordinates" value="">
+                <!-- Campo para Mesa -->
+                <div id="mesa-field-container" style="display: none;">
+                    <label class="form-label" for="table-number">Número de Mesa:</label>
+                    <input type="text" id="table-number" class="form-input" placeholder="Ej: Mesa 4">
                 </div>
 
-                <label class="form-label" for="location-details">Dirección / Notas del pedido:</label>
-                <textarea id="location-details" class="form-input" style="min-height: 60px" placeholder="Escribe aquí tu dirección (si es delivery), tu número de mesa, o notas para tu pedido (ej. sin cebolla)..."></textarea>
+                <label class="form-label" for="location-details">Notas generales del pedido (opcional):</label>
+                <textarea id="location-details" class="form-input" style="min-height: 50px;" placeholder="Ej: Cubiertos extra, cambio de $20..."></textarea>
+
                 <label class="form-label" for="payment-method">Método de Pago:</label>
                 <select id="payment-method" class="form-input" style="margin-bottom: 0;">
                     <option value="Efectivo">Efectivo</option>
@@ -158,38 +259,40 @@
                 <span id="cart-total">$0.00</span>
             </div>
             <button class="btn-whatsapp" id="btn-whatsapp" onclick="sendWhatsApp()">
-    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" viewBox="0 0 24 24" style="flex-shrink: 0;">
-        <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/>
-    </svg>
-    Confirmar por WhatsApp
-</button>
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" viewBox="0 0 24 24" style="flex-shrink: 0;">
+                    <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/>
+                </svg>
+                Confirmar por WhatsApp
+            </button>
         </div>
     </aside>
+
+    <!-- MODAL DEL MAPA -->
     <div id="map-overlay" class="overlay" onclick="closeMapModal()" style="z-index: 2000;"></div>
-    <div id="map-modal" style="display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 90%; max-width: 600px; background: var(--bg-card); padding: 20px; border-radius: var(--radius); z-index: 2001; box-shadow: 0 10px 30px rgba(0,0,0,0.8); border: 1px solid var(--border);">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+    <div id="map-modal">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
             <h3 style="color: var(--gold); margin: 0;">📍 Ubica tu entrega</h3>
             <button onclick="closeMapModal()" style="background: transparent; border: none; color: var(--text); font-size: 1.5rem; cursor: pointer;">✕</button>
         </div>
 
-        <input id="pac-input" class="form-input" type="text" placeholder="Buscar dirección, colonia o referencia..." style="margin-bottom: 10px; width: 100%; box-sizing: border-box;" />
+        <input id="pac-input" class="form-input" type="text" placeholder="Buscar dirección, colonia o referencia..." style="margin-bottom: 10px; width: 100%;" />
 
-        <button type="button" onclick="findMyLocation(event)" style="width: 100%; background: var(--bg); border: 1px solid var(--primary); color: var(--primary); padding: 8px; border-radius: 6px; cursor: pointer; margin-bottom: 15px; font-weight: 600;">
-    🎯 Usar mi ubicación actual
+        <button type="button" onclick="findMyLocation(event)" style="width: 100%; background: var(--bg); border: 1px solid var(--primary); color: var(--primary); padding: 8px; border-radius: 6px; cursor: pointer; margin-bottom: 10px; font-weight: 600;">
+            🎯 Usar mi ubicación actual
         </button>
 
-        <div id="delivery-map" style="height: 300px; width: 100%; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 15px;"></div>
-        
-        <button onclick="confirmMapLocation()" class="btn-event" style="width: 100%; padding: 12px; border-radius: 8px;">Confirmar esta ubicación</button>
+        <div id="map-coverage-status" class="map-coverage-status">
+            Mueve el pin para verificar si estás dentro de nuestra zona de cobertura.
+        </div>
+
+        <div id="delivery-map"></div>
+
+        <button type="button" id="btn-confirm-map" onclick="confirmMapLocation()" class="btn-event" style="width: 100%; padding: 12px; border-radius: 8px;">Confirmar esta ubicación</button>
     </div>
 
-    <!-- Cargar app.js PRIMERO -->
-<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
-
-<script src="app.js"></script>
-
-<!-- Luego cargar Google Maps SIN async defer -->
-<script async defer src="https://maps.googleapis.com/maps/api/js?key=AIzaSyBneMKBrn-BC13icN4lVAvOhfnSjVtSW9s&libraries=places&callback=initMap"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <script src="app.js"></script>
+    <script async defer src="https://maps.googleapis.com/maps/api/js?key=AIzaSyBneMKBrn-BC13icN4lVAvOhfnSjVtSW9s&libraries=places&callback=initMap"></script>
 </body>
 </html>
