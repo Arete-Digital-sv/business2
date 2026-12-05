@@ -47,9 +47,28 @@
         .form-row .form-group { flex: 1; }
 
         .event-menu-desc-box {
-            display: none; margin-bottom: 20px; padding: 12px 15px; border-radius: 8px;
-            background: rgba(212, 168, 71, 0.08); border: 1px solid rgba(212, 168, 71, 0.3);
-            font-size: 0.9rem; color: var(--text);
+            display: none;
+            margin-bottom: 20px;
+            padding: 14px 16px;
+            border-radius: 8px;
+            background: rgba(212, 168, 71, 0.08);
+            border: 1px solid rgba(212, 168, 71, 0.35);
+            border-left: 4px solid var(--gold);
+            font-size: 0.92rem;
+            color: var(--text);
+            animation: fadeIn 0.25s ease;
+        }
+        .event-menu-desc-box strong {
+            display: block;
+            color: var(--gold);
+            margin-bottom: 4px;
+            font-size: 0.95rem;
+        }
+        .event-menu-desc-box p {
+            margin: 0;
+            color: var(--text-muted);
+            line-height: 1.5;
+            white-space: pre-line;
         }
 
         .live-quote-box {
@@ -137,7 +156,7 @@
                     <div class="form-group">
                         <label for="event-menu">Menú del Evento</label>
                         <select id="event-menu" onchange="calculateTotal()" required>
-                            <option value="" data-price="0">Cargando menús...</option>
+                            <option value="" data-price="0" data-desc="">Cargando menús...</option>
                         </select>
                     </div>
                     <div class="form-group">
@@ -146,7 +165,10 @@
                     </div>
                 </div>
 
-                <div id="event-menu-desc-box" class="event-menu-desc-box"></div>
+                <div id="event-menu-desc-box" class="event-menu-desc-box">
+                    <strong id="event-menu-desc-title"></strong>
+                    <p id="event-menu-desc-text"></p>
+                </div>
 
                 <div class="live-quote-box">
                     <div class="live-quote-row">
@@ -196,13 +218,8 @@
         const db = firebase.firestore();
 
         let dynamicServiceFee = 20.00;
-        const fallbackEventMenus = [
-            { nombre: "Menú de Pollo", precio: 5.00, descripcion: "" },
-            { nombre: "Menú de Carne", precio: 6.00, descripcion: "" },
-            { nombre: "Menú Mar y Tierra", precio: 7.00, descripcion: "" }
-        ];
 
-        window.onload = async () => {
+        document.addEventListener('DOMContentLoaded', async () => {
             // Autocompletar datos si el cliente ya pidió antes
             const saved = JSON.parse(localStorage.getItem('cliente_la_abuela') || 'null');
             if (saved) {
@@ -211,26 +228,35 @@
             }
 
             try {
-                const confDoc = await db.collection("configuracion").doc("eventos").get();
+                const [confDoc, snap] = await Promise.all([
+                    db.collection("configuracion").doc("eventos").get(),
+                    db.collection("menus_eventos").orderBy("orden").get()
+                ]);
+
                 if (confDoc.exists && confDoc.data().serviceFee !== undefined) {
                     dynamicServiceFee = parseFloat(confDoc.data().serviceFee);
                 }
 
-                const snap = await db.collection("menus_eventos").orderBy("orden").get();
                 const menus = [];
                 snap.forEach(doc => {
                     const m = doc.data();
                     if (m.activo !== false) menus.push(m);
                 });
-                populateEventMenus(menus.length > 0 ? menus : fallbackEventMenus);
+                populateEventMenus(menus);
             } catch (e) {
-                console.warn("Usando menús de eventos por defecto:", e);
-                populateEventMenus(fallbackEventMenus);
+                console.error("Error cargando menús de eventos:", e);
+                populateEventMenus([]);
             }
-        };
+        });
 
         function populateEventMenus(menus) {
             const select = document.getElementById('event-menu');
+            if (!menus || menus.length === 0) {
+                select.innerHTML = '<option value="" data-price="0" data-desc="">No hay menús disponibles por el momento</option>';
+                calculateTotal();
+                return;
+            }
+
             select.innerHTML = '<option value="" data-price="0" data-desc="">Selecciona un menú...</option>';
             menus.forEach(m => {
                 const opt = document.createElement('option');
@@ -240,6 +266,7 @@
                 opt.textContent = `${m.nombre} - $${Number(m.precio).toFixed(2)} c/u`;
                 select.appendChild(opt);
             });
+            calculateTotal();
         }
 
         function calculateTotal() {
@@ -247,13 +274,18 @@
             const guestsInput = document.getElementById('event-guests');
             const selectedOpt = menuSelect.options[menuSelect.selectedIndex];
 
+            const menuValue = selectedOpt ? selectedOpt.value : '';
             const price = parseFloat(selectedOpt?.dataset.price || 0);
-            const desc = selectedOpt?.dataset.desc || '';
+            const desc = (selectedOpt?.dataset.desc || '').trim();
             const guests = parseInt(guestsInput.value || 0);
 
             const descBox = document.getElementById('event-menu-desc-box');
-            if (desc) {
-                descBox.textContent = `🍽️ Incluye: ${desc}`;
+            const descTitle = document.getElementById('event-menu-desc-title');
+            const descText = document.getElementById('event-menu-desc-text');
+
+            if (menuValue) {
+                descTitle.textContent = `🍽️ ¿Qué incluye ${menuValue}?`;
+                descText.textContent = desc || 'Sin descripción adicional registrada.';
                 descBox.style.display = 'block';
             } else {
                 descBox.style.display = 'none';
@@ -267,19 +299,24 @@
             document.getElementById('calc-service').innerText = `$${serviceFee.toFixed(2)}`;
             document.getElementById('calc-total').innerText = `$${total.toFixed(2)}`;
 
-            return { price, guests, subtotal, serviceFee, total };
+            return { price, guests, subtotal, serviceFee, total, desc };
         }
 
         function processQuote(event) {
             event.preventDefault();
 
-            const name = document.getElementById('event-name').value;
-            const phone = document.getElementById('event-phone').value;
+            const name = document.getElementById('event-name').value.trim();
+            const phone = document.getElementById('event-phone').value.trim();
             const date = document.getElementById('event-date').value;
             const time = document.getElementById('event-time').value;
             const menuSelect = document.getElementById('event-menu');
             const menuName = menuSelect.options[menuSelect.selectedIndex].value;
             const totals = calculateTotal();
+
+            if (!menuName) {
+                alert("Por favor selecciona un menú disponible para tu evento.");
+                return;
+            }
 
             const { jsPDF } = window.jspdf;
             const doc = new jsPDF({ unit: 'pt', format: 'letter' });
@@ -332,13 +369,15 @@
             doc.setFontSize(11); doc.setTextColor(...dark); doc.setFont('helvetica', 'bold');
             doc.text(time, col2x, y + 64);
 
+            const menuPdfLabel = totals.desc ? `${menuName}\n(${totals.desc})` : menuName;
+
             y += 95;
             doc.autoTable({
                 startY: y,
                 margin: { left: margin, right: margin },
                 head: [['Descripción del Servicio', 'Cantidad', 'Precio Unit.', 'Total']],
                 body: [
-                    [menuName, `${totals.guests} personas`, `$${totals.price.toFixed(2)}`, `$${totals.subtotal.toFixed(2)}`],
+                    [menuPdfLabel, `${totals.guests} personas`, `$${totals.price.toFixed(2)}`, `$${totals.subtotal.toFixed(2)}`],
                     ['Logística, Transporte y Servicio', '1 evento', `$${totals.serviceFee.toFixed(2)}`, `$${totals.serviceFee.toFixed(2)}`]
                 ],
                 headStyles: { fillColor: brown, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 10, halign: 'center' },
