@@ -4,12 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cotiza tu Evento | La Abuela Cocina Urbana</title>
-    
+
     <link rel="icon" type="image/png" href="../img/logo.png">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../style.css">
-    
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 
@@ -26,7 +27,7 @@
             text-shadow: 2px 2px 8px rgba(0,0,0,0.9); margin-bottom: 10px;
         }
         .quote-header p { color: #fff; font-size: 1.1rem; text-shadow: 1px 1px 5px rgba(0,0,0,0.9); }
-        
+
         .quote-container {
             max-width: 700px; margin: -40px auto 60px; background: var(--bg-card); padding: 40px;
             border-radius: var(--radius); box-shadow: 0 10px 30px rgba(0,0,0,0.5); border: 1px solid var(--border);
@@ -41,9 +42,15 @@
             transition: border-color 0.3s;
         }
         .form-group input:focus, .form-group select:focus { outline: none; border-color: var(--gold); }
-        
+
         .form-row { display: flex; gap: 20px; }
         .form-row .form-group { flex: 1; }
+
+        .event-menu-desc-box {
+            display: none; margin-bottom: 20px; padding: 12px 15px; border-radius: 8px;
+            background: rgba(212, 168, 71, 0.08); border: 1px solid rgba(212, 168, 71, 0.3);
+            font-size: 0.9rem; color: var(--text);
+        }
 
         .live-quote-box {
             background: var(--bg); border: 1px solid var(--gold); border-radius: var(--radius-sm);
@@ -66,31 +73,13 @@
         }
         .btn-back:hover { background: var(--border); }
 
-        /* NUEVO: Aviso de validez */
         .validity-notice {
-            margin-top: 25px;
-            padding: 15px 20px;
-            background: rgba(212, 168, 71, 0.1);
-            border: 1px solid rgba(212, 168, 71, 0.3);
-            border-radius: var(--radius-sm);
-            text-align: center;
+            margin-top: 25px; padding: 15px 20px; background: rgba(212, 168, 71, 0.1);
+            border: 1px solid rgba(212, 168, 71, 0.3); border-radius: var(--radius-sm); text-align: center;
         }
-        
-        .validity-notice p {
-            margin: 3px 0;
-            font-size: 0.85rem;
-            color: var(--text-muted);
-        }
-        
-        .validity-notice p:first-child {
-            color: var(--gold);
-            font-weight: 600;
-            font-size: 0.9rem;
-        }
-        
-        .validity-notice p:last-child {
-            font-style: italic;
-        }
+        .validity-notice p { margin: 3px 0; font-size: 0.85rem; color: var(--text-muted); }
+        .validity-notice p:first-child { color: var(--gold); font-weight: 600; font-size: 0.9rem; }
+        .validity-notice p:last-child { font-style: italic; }
 
         @media (max-width: 600px) {
             .form-row { flex-direction: column; gap: 0; }
@@ -122,7 +111,6 @@
 
         <section class="quote-container">
             <form id="event-form" onsubmit="processQuote(event)">
-                
                 <div class="form-row">
                     <div class="form-group">
                         <label for="event-name">Nombre completo</label>
@@ -149,10 +137,7 @@
                     <div class="form-group">
                         <label for="event-menu">Menú del Evento</label>
                         <select id="event-menu" onchange="calculateTotal()" required>
-                            <option value="" data-price="0">Selecciona un menú...</option>
-                            <option value="Menú de Pollo" data-price="5">Menú de Pollo - $5.00 c/u</option>
-                            <option value="Menú de Carne" data-price="6">Menú de Carne - $6.00 c/u</option>
-                            <option value="Menú Mar y Tierra" data-price="7">Menú Mar y Tierra - $7.00 c/u</option>
+                            <option value="" data-price="0">Cargando menús...</option>
                         </select>
                     </div>
                     <div class="form-group">
@@ -160,6 +145,8 @@
                         <input type="number" id="event-guests" min="1" placeholder="Ej: 20" oninput="calculateTotal()" required>
                     </div>
                 </div>
+
+                <div id="event-menu-desc-box" class="event-menu-desc-box"></div>
 
                 <div class="live-quote-box">
                     <div class="live-quote-row">
@@ -183,7 +170,6 @@
                     Generar Cotización y Enviar por WhatsApp
                 </button>
 
-                <!-- NUEVO: Aviso de validez en la página -->
                 <div class="validity-notice">
                     <p>📋 Cotización válida por 3 meses</p>
                     <p>Cotizaciones de más de 3 meses están sujetas a cambios sin previo aviso</p>
@@ -197,245 +183,225 @@
     </footer>
 
     <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyCbi_zXZbec6_mPbVe7g8sezq6a3rdHO5I",
+            authDomain: "la-abuela-cocina-urbana.firebaseapp.com",
+            projectId: "la-abuela-cocina-urbana",
+            storageBucket: "la-abuela-cocina-urbana.firebasestorage.app",
+            messagingSenderId: "156695415462",
+            appId: "1:156695415462:web:b6e4c19eb9cd8485678267"
+        };
+
+        if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        let dynamicServiceFee = 20.00;
+        const fallbackEventMenus = [
+            { nombre: "Menú de Pollo", precio: 5.00, descripcion: "" },
+            { nombre: "Menú de Carne", precio: 6.00, descripcion: "" },
+            { nombre: "Menú Mar y Tierra", precio: 7.00, descripcion: "" }
+        ];
+
+        window.onload = async () => {
+            // Autocompletar datos si el cliente ya pidió antes
+            const saved = JSON.parse(localStorage.getItem('cliente_la_abuela') || 'null');
+            if (saved) {
+                if (saved.nombre) document.getElementById('event-name').value = saved.nombre;
+                if (saved.telefono) document.getElementById('event-phone').value = saved.telefono;
+            }
+
+            try {
+                const confDoc = await db.collection("configuracion").doc("eventos").get();
+                if (confDoc.exists && confDoc.data().serviceFee !== undefined) {
+                    dynamicServiceFee = parseFloat(confDoc.data().serviceFee);
+                }
+
+                const snap = await db.collection("menus_eventos").orderBy("orden").get();
+                const menus = [];
+                snap.forEach(doc => {
+                    const m = doc.data();
+                    if (m.activo !== false) menus.push(m);
+                });
+                populateEventMenus(menus.length > 0 ? menus : fallbackEventMenus);
+            } catch (e) {
+                console.warn("Usando menús de eventos por defecto:", e);
+                populateEventMenus(fallbackEventMenus);
+            }
+        };
+
+        function populateEventMenus(menus) {
+            const select = document.getElementById('event-menu');
+            select.innerHTML = '<option value="" data-price="0" data-desc="">Selecciona un menú...</option>';
+            menus.forEach(m => {
+                const opt = document.createElement('option');
+                opt.value = m.nombre;
+                opt.dataset.price = Number(m.precio).toFixed(2);
+                opt.dataset.desc = m.descripcion || '';
+                opt.textContent = `${m.nombre} - $${Number(m.precio).toFixed(2)} c/u`;
+                select.appendChild(opt);
+            });
+        }
+
         function calculateTotal() {
             const menuSelect = document.getElementById('event-menu');
             const guestsInput = document.getElementById('event-guests');
-     
-            const price = parseFloat(menuSelect.options[menuSelect.selectedIndex].dataset.price || 0);
+            const selectedOpt = menuSelect.options[menuSelect.selectedIndex];
+
+            const price = parseFloat(selectedOpt?.dataset.price || 0);
+            const desc = selectedOpt?.dataset.desc || '';
             const guests = parseInt(guestsInput.value || 0);
-     
-            let subtotal = price * guests;
-            let serviceFee = subtotal > 0 ? 20.00 : 0.00;
-            let total = subtotal + serviceFee;
-     
+
+            const descBox = document.getElementById('event-menu-desc-box');
+            if (desc) {
+                descBox.textContent = `🍽️ Incluye: ${desc}`;
+                descBox.style.display = 'block';
+            } else {
+                descBox.style.display = 'none';
+            }
+
+            const subtotal = price * guests;
+            const serviceFee = subtotal > 0 ? dynamicServiceFee : 0.00;
+            const total = subtotal + serviceFee;
+
             document.getElementById('calc-subtotal').innerText = `$${subtotal.toFixed(2)}`;
-            document.getElementById('calc-service').innerText  = `$${serviceFee.toFixed(2)}`;
-            document.getElementById('calc-total').innerText    = `$${total.toFixed(2)}`;
-     
+            document.getElementById('calc-service').innerText = `$${serviceFee.toFixed(2)}`;
+            document.getElementById('calc-total').innerText = `$${total.toFixed(2)}`;
+
             return { price, guests, subtotal, serviceFee, total };
         }
-     
+
         function processQuote(event) {
             event.preventDefault();
-     
-            const name     = document.getElementById('event-name').value;
-            const phone    = document.getElementById('event-phone').value;
-            const date     = document.getElementById('event-date').value;
-            const time     = document.getElementById('event-time').value;
+
+            const name = document.getElementById('event-name').value;
+            const phone = document.getElementById('event-phone').value;
+            const date = document.getElementById('event-date').value;
+            const time = document.getElementById('event-time').value;
             const menuSelect = document.getElementById('event-menu');
             const menuName = menuSelect.options[menuSelect.selectedIndex].value;
-            const totals   = calculateTotal();
-     
-            // ── jsPDF setup ──────────────────────────────────────────────
+            const totals = calculateTotal();
+
             const { jsPDF } = window.jspdf;
             const doc = new jsPDF({ unit: 'pt', format: 'letter' });
-     
-            const pageW  = doc.internal.pageSize.getWidth();   // 612 pt
+
+            const pageW = doc.internal.pageSize.getWidth();
             const margin = 40;
             const contentW = pageW - margin * 2;
-     
-            // Brand colours
-            const brown  = [166, 93, 55];   // #A65D37
-            const dark   = [18,  18, 18];   // #121212
-            const grey   = [100, 100, 100];
-            const lightBg= [250, 250, 245];
-     
-            let y = margin;
-     
-            // ── HEADER BAR ───────────────────────────────────────────────
+            const brown = [166, 93, 55];
+            const dark = [18, 18, 18];
+            const grey = [100, 100, 100];
+            const lightBg = [250, 250, 245];
+
             doc.setFillColor(...brown);
             doc.rect(0, 0, pageW, 70, 'F');
-     
             doc.setFont('helvetica', 'bold');
             doc.setFontSize(28);
             doc.setTextColor(255, 255, 255);
             doc.text('La Abuela', pageW / 2, 32, { align: 'center' });
-     
             doc.setFontSize(9);
             doc.setCharSpace(4);
             doc.text('COCINA URBANA', pageW / 2, 48, { align: 'center' });
             doc.setCharSpace(0);
-     
             doc.setFontSize(10);
             doc.setFont('helvetica', 'normal');
             doc.text('COTIZACIÓN DE EVENTO', pageW / 2, 62, { align: 'center' });
-     
-            y = 95;
-     
-            // ── INFO BOX ─────────────────────────────────────────────────
+
+            let y = 95;
             doc.setFillColor(...lightBg);
             doc.setDrawColor(220, 220, 220);
             doc.roundedRect(margin, y, contentW, 75, 6, 6, 'FD');
-     
-            // Left column
-            doc.setFontSize(8);
-            doc.setTextColor(...grey);
-            doc.setFont('helvetica', 'normal');
+
+            doc.setFontSize(8); doc.setTextColor(...grey);
             doc.text('CLIENTE', margin + 15, y + 18);
-            doc.setFontSize(11);
-            doc.setTextColor(...dark);
-            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(11); doc.setTextColor(...dark); doc.setFont('helvetica', 'bold');
             doc.text(name, margin + 15, y + 32);
-     
-            doc.setFontSize(8);
-            doc.setTextColor(...grey);
-            doc.setFont('helvetica', 'normal');
+
+            doc.setFontSize(8); doc.setTextColor(...grey); doc.setFont('helvetica', 'normal');
             doc.text('TELÉFONO', margin + 15, y + 50);
-            doc.setFontSize(11);
-            doc.setTextColor(...dark);
-            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(11); doc.setTextColor(...dark); doc.setFont('helvetica', 'bold');
             doc.text(phone, margin + 15, y + 64);
-     
-            // Right column
+
             const col2x = margin + contentW / 2 + 10;
-            doc.setFontSize(8);
-            doc.setTextColor(...grey);
-            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(8); doc.setTextColor(...grey); doc.setFont('helvetica', 'normal');
             doc.text('FECHA DEL EVENTO', col2x, y + 18);
-            doc.setFontSize(11);
-            doc.setTextColor(...dark);
-            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(11); doc.setTextColor(...dark); doc.setFont('helvetica', 'bold');
             doc.text(date, col2x, y + 32);
-     
-            doc.setFontSize(8);
-            doc.setTextColor(...grey);
-            doc.setFont('helvetica', 'normal');
+
+            doc.setFontSize(8); doc.setTextColor(...grey); doc.setFont('helvetica', 'normal');
             doc.text('HORA DE INICIO', col2x, y + 50);
-            doc.setFontSize(11);
-            doc.setTextColor(...dark);
-            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(11); doc.setTextColor(...dark); doc.setFont('helvetica', 'bold');
             doc.text(time, col2x, y + 64);
-     
+
             y += 95;
-     
-            // ── SERVICES TABLE ───────────────────────────────────────────
             doc.autoTable({
                 startY: y,
                 margin: { left: margin, right: margin },
                 head: [['Descripción del Servicio', 'Cantidad', 'Precio Unit.', 'Total']],
                 body: [
-                    [
-                        menuName,
-                        `${totals.guests} personas`,
-                        `$${totals.price.toFixed(2)}`,
-                        `$${totals.subtotal.toFixed(2)}`
-                    ],
-                    [
-                        'Logística, Transporte y Servicio',
-                        '1 evento',
-                        '$20.00',
-                        `$${totals.serviceFee.toFixed(2)}`
-                    ]
+                    [menuName, `${totals.guests} personas`, `$${totals.price.toFixed(2)}`, `$${totals.subtotal.toFixed(2)}`],
+                    ['Logística, Transporte y Servicio', '1 evento', `$${totals.serviceFee.toFixed(2)}`, `$${totals.serviceFee.toFixed(2)}`]
                 ],
-                headStyles: {
-                    fillColor: brown,
-                    textColor: [255, 255, 255],
-                    fontStyle: 'bold',
-                    fontSize: 10,
-                    halign: 'center'
-                },
+                headStyles: { fillColor: brown, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 10, halign: 'center' },
                 columnStyles: {
-                    0: { halign: 'left',   cellWidth: 230 },
+                    0: { halign: 'left', cellWidth: 230 },
                     1: { halign: 'center', cellWidth: 100 },
-                    2: { halign: 'right',  cellWidth: 90  },
-                    3: { halign: 'right',  cellWidth: 90  }
+                    2: { halign: 'right', cellWidth: 90 },
+                    3: { halign: 'right', cellWidth: 90 }
                 },
                 bodyStyles: { fontSize: 10, textColor: dark },
                 alternateRowStyles: { fillColor: [252, 248, 244] },
                 theme: 'striped'
             });
-     
+
             y = doc.lastAutoTable.finalY + 20;
-     
-            // ── TOTALS BOX ───────────────────────────────────────────────
             const boxW = 240;
             const boxX = pageW - margin - boxW;
-     
             doc.setFillColor(...lightBg);
             doc.setDrawColor(220, 200, 180);
             doc.roundedRect(boxX, y, boxW, 80, 6, 6, 'FD');
-     
-            // Subtotal row
-            doc.setFontSize(10);
-            doc.setFont('helvetica', 'normal');
-            doc.setTextColor(...grey);
+
+            doc.setFontSize(10); doc.setFont('helvetica', 'normal'); doc.setTextColor(...grey);
             doc.text('Subtotal platillos:', boxX + 15, y + 22);
             doc.setTextColor(...dark);
             doc.text(`$${totals.subtotal.toFixed(2)}`, boxX + boxW - 15, y + 22, { align: 'right' });
-     
-            // Service row
+
             doc.setTextColor(...grey);
             doc.text('Servicio:', boxX + 15, y + 40);
             doc.setTextColor(...dark);
             doc.text(`$${totals.serviceFee.toFixed(2)}`, boxX + boxW - 15, y + 40, { align: 'right' });
-     
-            // Divider
-            doc.setDrawColor(...brown);
-            doc.setLineWidth(1.2);
+
+            doc.setDrawColor(...brown); doc.setLineWidth(1.2);
             doc.line(boxX + 10, y + 52, boxX + boxW - 10, y + 52);
-     
-            // Total row
-            doc.setFontSize(13);
-            doc.setFont('helvetica', 'bold');
-            doc.setTextColor(...brown);
+
+            doc.setFontSize(13); doc.setFont('helvetica', 'bold'); doc.setTextColor(...brown);
             doc.text('TOTAL A INVERTIR:', boxX + 15, y + 70);
             doc.text(`$${totals.total.toFixed(2)}`, boxX + boxW - 15, y + 70, { align: 'right' });
-     
+
             y += 105;
-     
-// ── VALIDITY NOTICE BOX (CORREGIDO) ──────────────────────────
-doc.setFillColor(255, 255, 240);
-doc.setDrawColor(212, 168, 71);
-doc.setLineWidth(1.5);
-doc.roundedRect(margin, y, contentW, 65, 6, 6, 'FD');
+            doc.setFillColor(255, 255, 240);
+            doc.setDrawColor(212, 168, 71);
+            doc.setLineWidth(1.5);
+            doc.roundedRect(margin, y, contentW, 65, 6, 6, 'FD');
+            doc.setFontSize(12); doc.setFont('helvetica', 'bold'); doc.setTextColor(...brown);
+            doc.text('Cotización válida por 3 meses', pageW / 2, y + 22, { align: 'center' });
+            doc.setFontSize(9); doc.setFont('helvetica', 'normal'); doc.setTextColor(...grey);
+            doc.text('Cotizaciones de más de 3 meses están sujetas a cambios sin previo aviso', pageW / 2, y + 42, { align: 'center' });
 
-// Título de validez
-doc.setFontSize(12);
-doc.setFont('helvetica', 'bold');
-doc.setTextColor(...brown);
-doc.text('Cotizaci\u00F3n v\u00E1lida por 3 meses', pageW / 2, y + 22, { align: 'center' });
-
-// Subtítulo
-doc.setFontSize(9);
-doc.setFont('helvetica', 'normal');
-doc.setTextColor(...grey);
-doc.text('Cotizaciones de m\u00E1s de 3 meses est\u00E1n sujetas a cambios sin previo aviso', pageW / 2, y + 42, { align: 'center' });
-
-y += 80;
-     
-            // ── THANK YOU BANNER ─────────────────────────────────────────
+            y += 80;
             doc.setFillColor(245, 240, 235);
             doc.setDrawColor(200, 180, 160);
             doc.setLineDashPattern([4, 2], 0);
             doc.setLineWidth(1);
             doc.roundedRect(margin, y, contentW, 60, 6, 6, 'FD');
             doc.setLineDashPattern([], 0);
-     
-            doc.setFontSize(13);
-            doc.setFont('helvetica', 'bold');
-            doc.setTextColor(...dark);
+            doc.setFontSize(13); doc.setFont('helvetica', 'bold'); doc.setTextColor(...dark);
             doc.text('¡Gracias por preferirnos para su evento!', pageW / 2, y + 24, { align: 'center' });
-     
-            doc.setFontSize(10);
-            doc.setFont('helvetica', 'normal');
-            doc.setTextColor(...grey);
+            doc.setFontSize(10); doc.setFont('helvetica', 'normal'); doc.setTextColor(...grey);
             doc.text('"El sabor de casa, a tu mesa"', pageW / 2, y + 42, { align: 'center' });
-     
-            y += 80;
-     
-// ── FOOTER NOTE (CORREGIDO) ──────────────────────────────────
-doc.setFontSize(8);
-doc.setTextColor(160, 160, 160);
-doc.setFont('helvetica', 'normal');
-doc.text('Documento generado autom\u00E1ticamente. Precios v\u00E1lidos por 3 meses desde la emisi\u00F3n.', pageW / 2, y, { align: 'center' });
-doc.text('Cotizaciones posteriores a 3 meses est\u00E1n sujetas a cambios sin previo aviso.', pageW / 2, y + 14, { align: 'center' });
-doc.text('Para reservar, adjunte este PDF a nuestro WhatsApp oficial.', pageW / 2, y + 28, { align: 'center' });
 
-// ── SAVE ─────────────────────────────────────────────────────
-const filename = `Cotizacion_LaAbuela_${name.replace(/\s+/g, '_')}.pdf`;
-doc.save(filename);
-     
-            // ── WHATSAPP REDIRECT ────────────────────────────────────────
+            const filename = `Cotizacion_LaAbuela_${name.replace(/\s+/g, '_')}.pdf`;
+            doc.save(filename);
+
             setTimeout(() => {
                 alert("¡Tu cotización en PDF se ha descargado exitosamente!\n\nSerás redirigido a WhatsApp. Por favor, ADJUNTA EL PDF en el chat para proceder con tu reservación.");
                 const whatsappNumber = "50372701971";
@@ -445,3 +411,4 @@ doc.save(filename);
         }
     </script>
 </body>
+</html>
