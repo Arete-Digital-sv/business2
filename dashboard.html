@@ -4,13 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard | La Abuela</title>
+    <link rel="icon" type="image/png" href="img/logo.png">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-storage-compat.js"></script>
 
     <style>
         .admin-container { max-width: 1140px; margin: 30px auto; padding: 20px; }
@@ -25,6 +25,23 @@
         .form-row { display: flex; gap: 15px; flex-wrap: wrap; }
         .form-row > div { flex: 1; min-width: 180px; }
         .btn-gold { padding: 12px 18px; background: var(--gold); color: var(--bg-header); border: none; border-radius: 6px; font-weight: 700; cursor: pointer; }
+        .btn-gold:disabled { opacity: 0.6; cursor: not-allowed; }
+        .legacy-img-badge {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: #ff9800;
+            color: #000;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            z-index: 10;
+        }
+        #edit-modal {
+            max-height: 90vh;
+            overflow-y: auto;
+        }
     </style>
 </head>
 <body>
@@ -72,7 +89,7 @@
                         </select>
                     </div>
                     <div>
-                        <label class="form-label">Imagen (se comprime automáticamente)</label>
+                        <label class="form-label">Imagen (se optimiza automáticamente)</label>
                         <input type="file" id="p-imagen-file" class="form-input" accept="image/*" style="padding: 7px;">
                     </div>
                     <div style="max-width: 110px;"><label class="form-label">Orden</label><input type="number" id="p-orden" class="form-input" value="1"></div>
@@ -196,23 +213,40 @@
         <input type="hidden" id="edit-id">
         <input type="hidden" id="edit-imagen-actual">
 
-        <label class="form-label">Nombre</label><input type="text" id="edit-nombre" class="form-input">
+        <label class="form-label">Nombre</label>
+        <input type="text" id="edit-nombre" class="form-input">
+
         <div style="display: flex; gap: 15px;">
             <div style="flex:1"><label class="form-label">Precio ($)</label><input type="number" id="edit-precio" class="form-input" step="0.01"></div>
             <div style="flex:1"><label class="form-label">Orden</label><input type="number" id="edit-orden" class="form-input"></div>
         </div>
+
+        <label class="form-label">Categoría</label>
+        <select id="edit-categoria" class="form-input">
+            <option value="tab-platillos">Platillos</option>
+            <option value="tab-burgers">Burgers & Papas</option>
+            <option value="tab-tacos">Tacos & Nachos</option>
+            <option value="tab-tortas">Tortas, Gringas & Burritos</option>
+            <option value="tab-bebidas">Bebidas & Extras</option>
+        </select>
+
         <label class="form-label">Opciones / Proteínas (separadas por coma)</label>
         <input type="text" id="edit-opciones" class="form-input" placeholder="Ej: Res, Pastor, Pollo">
+
         <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
             <input type="checkbox" id="edit-permite-extras" style="width: 18px; height: 18px;">
-            <label for="edit-permite-extras" style="font-size: 0.9rem;">Permitir agregar extras (+)</label>
+            <label for="edit-permite-extras" style="font-size: 0.9rem; cursor: pointer;">Permitir agregar extras (+)</label>
         </div>
-        <label class="form-label">Descripción</label><input type="text" id="edit-desc" class="form-input">
-        <label class="form-label">Cambiar Imagen (Opcional)</label><input type="file" id="edit-imagen-file" class="form-input" accept="image/*" style="padding: 7px;">
+
+        <label class="form-label">Descripción</label>
+        <input type="text" id="edit-desc" class="form-input">
+
+        <label class="form-label">Cambiar Imagen (Opcional)</label>
+        <input type="file" id="edit-imagen-file" class="form-input" accept="image/*" style="padding: 7px;">
 
         <div style="display: flex; gap: 10px; margin-top: 15px;">
             <button onclick="guardarEdicion()" class="btn-submit" style="flex: 1; padding: 12px; background: var(--gold); color: #000; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;">Guardar Cambios</button>
-            <button onclick="cerrarModalEdicion()" class="btn-empty" style="flex: 1;">Cancelar</button>
+            <button onclick="cerrarModalEdicion()" class="btn-empty" style="flex: 1; margin-bottom: 0;">Cancelar</button>
         </div>
     </div>
 
@@ -229,7 +263,6 @@
         if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
         const auth = firebase.auth();
         const db = firebase.firestore();
-        const storage = firebase.storage();
 
         let adminProductsMap = {};
         let adminExtras = [];
@@ -241,8 +274,13 @@
                 { nombre: "San Bartolo", precio: 2.00, activa: true },
                 { nombre: "Centro Urbano", precio: 2.50, activa: true },
                 { nombre: "Ilopango", precio: 2.50, activa: true },
-                { nombre: "Soyapango", precio: 3.00, activa: true },
-                { nombre: "Altavista", precio: 3.00, activa: true }
+                { nombre: "Parte de San Martín", precio: 3.00, activa: true },
+                { nombre: "Las Cimas #1", precio: 2.50, activa: true },
+                { nombre: "Las Cimas #2", precio: 2.50, activa: true },
+                { nombre: "Las Cimas #3", precio: 2.50, activa: true },
+                { nombre: "Cumbres", precio: 3.00, activa: true },
+                { nombre: "Altavista", precio: 3.00, activa: true },
+                { nombre: "Soyapango", precio: 3.00, activa: true }
             ]
         };
 
@@ -274,8 +312,8 @@
             evt.currentTarget.classList.add('active');
         }
 
-        // Compresor de imágenes para proteger la cuota gratuita de Firebase Storage
-        function compressImage(file, maxWidth = 900, quality = 0.78) {
+        // Convierte y comprime la foto a un Data URL ligero para guardarlo directo en Firestore (Plan Spark $0)
+        function compressImageToDataURL(file, maxWidth = 600, quality = 0.65) {
             return new Promise((resolve, reject) => {
                 const reader = new FileReader();
                 reader.readAsDataURL(file);
@@ -294,10 +332,15 @@
                         canvas.height = height;
                         const ctx = canvas.getContext('2d');
                         ctx.drawImage(img, 0, 0, width, height);
-                        canvas.toBlob((blob) => {
-                            if (blob) resolve(blob);
-                            else reject(new Error("Error al comprimir imagen"));
-                        }, 'image/webp', quality);
+
+                        let dataUrl = canvas.toDataURL('image/webp', quality);
+                        if (!dataUrl.startsWith('data:image/webp')) {
+                            dataUrl = canvas.toDataURL('image/jpeg', quality);
+                        }
+                        if (dataUrl.length > 400000) {
+                            dataUrl = canvas.toDataURL('image/jpeg', 0.45);
+                        }
+                        resolve(dataUrl);
                     };
                     img.onerror = reject;
                 };
@@ -306,7 +349,7 @@
         }
 
         // ==========================================
-        // 1. CRUD MENÚ DEL LOCAL
+        // 1. CRUD MENÚ DEL LOCAL (Sin Firebase Storage)
         // ==========================================
         async function guardarPlato() {
             const btnSubmit = document.getElementById('btn-guardar-plato');
@@ -317,14 +360,15 @@
             if (!file) { alert("Selecciona una imagen."); return; }
 
             const textoOriginal = btnSubmit.innerHTML;
-            btnSubmit.innerHTML = "⏳ Optimizando y subiendo...";
+            btnSubmit.innerHTML = "⏳ Optimizando y guardando...";
             btnSubmit.disabled = true;
 
             try {
-                const compressedBlob = await compressImage(file);
-                const storageRef = storage.ref(`imagenes_menu/${Date.now()}.webp`);
-                const uploadTask = await storageRef.put(compressedBlob, { contentType: 'image/webp' });
-                const downloadURL = await uploadTask.ref.getDownloadURL();
+                const imageDataUrl = await compressImageToDataURL(file);
+                if (imageDataUrl.length > 750000) {
+                    alert("La imagen sigue siendo muy pesada. Prueba con otra foto más ligera.");
+                    return;
+                }
 
                 const opcionesRaw = document.getElementById('p-opciones').value;
                 const opciones = opcionesRaw.split(',').map(s => s.trim()).filter(Boolean);
@@ -333,7 +377,7 @@
                     nombre: document.getElementById('p-nombre').value.trim(),
                     precio: parseFloat(document.getElementById('p-precio').value) || 0,
                     categoria: document.getElementById('p-categoria').value,
-                    imagen: downloadURL,
+                    imagen: imageDataUrl,
                     orden: parseInt(document.getElementById('p-orden').value) || 99,
                     descripcion: document.getElementById('p-desc').value.trim(),
                     opciones,
@@ -350,7 +394,7 @@
                 cargarPlatosAdmin();
             } catch (error) {
                 console.error(error);
-                alert("Error al subir.");
+                alert("Error al guardar el platillo.");
             } finally {
                 btnSubmit.innerHTML = textoOriginal;
                 btnSubmit.disabled = false;
@@ -372,13 +416,18 @@
                     const isPausado = plato.pausado === true;
                     const cardClass = isPausado ? "product-card paused" : "product-card";
                     const badge = isPausado ? `<div class="paused-badge">Pausado (Oculto)</div>` : '';
+                    const isLegacyStorage = plato.imagen && plato.imagen.includes('firebasestorage.googleapis.com');
+                    const legacyBadge = isLegacyStorage ? `<div class="legacy-img-badge">⚠️ Re-subir foto</div>` : '';
                     const toggleText = isPausado ? "▶ Activar" : "⏸ Pausar";
-                    const opcionesInfo = (Array.isArray(plato.opciones) && plato.opciones.length) ? `Opciones: ${plato.opciones.join(', ')}` : 'Sin variantes';
+                    const opcionesInfo = (Array.isArray(plato.opciones) && plato.opciones.length)
+                        ? `Opciones: ${plato.opciones.join(', ')}`
+                        : 'Sin variantes';
 
                     const htmlContent = `
                         <div class="${cardClass}" style="position: relative;">
+                            ${legacyBadge}
                             ${badge}
-                            <img src="${plato.imagen}" alt="${plato.nombre}" class="product-img">
+                            <img src="${plato.imagen || 'img/logo.png'}" alt="${plato.nombre}" class="product-img" onerror="this.src='img/logo.png'">
                             <div class="product-info">
                                 <div class="card-header">
                                     <span class="product-title">${plato.nombre}</span>
@@ -397,6 +446,8 @@
                     const gridTarget = document.querySelector(`#admin-${plato.categoria} .menu-grid`);
                     if (gridTarget) gridTarget.innerHTML += htmlContent;
                 });
+            }).catch((error) => {
+                console.error("Error al cargar platillos:", error);
             });
         }
 
@@ -406,11 +457,11 @@
             if (confirm("¿Seguro que deseas borrar este plato permanentemente?")) {
                 try {
                     await db.collection("productos").doc(id).delete();
-                    if (plato.imagen && plato.imagen.includes('firebase')) {
-                        await storage.refFromURL(plato.imagen).delete().catch(() => {});
-                    }
                     cargarPlatosAdmin();
-                } catch (error) { console.error(error); cargarPlatosAdmin(); }
+                } catch (error) {
+                    console.error(error);
+                    alert("Error al borrar el platillo.");
+                }
             }
         }
 
@@ -418,7 +469,10 @@
             try {
                 await db.collection("productos").doc(id).update({ pausado: !estadoActual });
                 cargarPlatosAdmin();
-            } catch (error) { alert("Hubo un error al actualizar."); }
+            } catch (error) {
+                console.error(error);
+                alert("Hubo un error al actualizar.");
+            }
         }
 
         function abrirModalEdicion(id) {
@@ -429,6 +483,7 @@
             document.getElementById('edit-nombre').value = plato.nombre || '';
             document.getElementById('edit-precio').value = plato.precio || 0;
             document.getElementById('edit-orden').value = plato.orden || 99;
+            document.getElementById('edit-categoria').value = plato.categoria || 'tab-platillos';
             document.getElementById('edit-desc').value = plato.descripcion || '';
             document.getElementById('edit-opciones').value = Array.isArray(plato.opciones) ? plato.opciones.join(', ') : '';
             document.getElementById('edit-permite-extras').checked = plato.permiteExtras !== false;
@@ -455,10 +510,12 @@
 
             try {
                 if (file) {
-                    const compressedBlob = await compressImage(file);
-                    const storageRef = storage.ref(`imagenes_menu/${Date.now()}.webp`);
-                    const uploadTask = await storageRef.put(compressedBlob, { contentType: 'image/webp' });
-                    imageUrl = await uploadTask.ref.getDownloadURL();
+                    const compressedDataUrl = await compressImageToDataURL(file);
+                    if (compressedDataUrl.length > 750000) {
+                        alert("La imagen sigue siendo muy pesada. Prueba con otra foto.");
+                        return;
+                    }
+                    imageUrl = compressedDataUrl;
                 }
 
                 const opciones = document.getElementById('edit-opciones').value
@@ -468,6 +525,7 @@
                     nombre: document.getElementById('edit-nombre').value.trim(),
                     precio: parseFloat(document.getElementById('edit-precio').value) || 0,
                     orden: parseInt(document.getElementById('edit-orden').value) || 99,
+                    categoria: document.getElementById('edit-categoria').value,
                     descripcion: document.getElementById('edit-desc').value.trim(),
                     opciones,
                     permiteExtras: document.getElementById('edit-permite-extras').checked,
@@ -489,16 +547,20 @@
         // 2. CRUD EXTRAS (+)
         // ==========================================
         async function cargarExtrasAdmin() {
-            const doc = await db.collection("configuracion").doc("extras").get();
-            if (doc.exists && Array.isArray(doc.data().items)) {
-                adminExtras = doc.data().items;
-            } else {
-                adminExtras = [
-                    { id: 'ext_guacamole', nombre: 'Guacamole', precio: 1.00, activo: true },
-                    { id: 'ext_carne', nombre: 'Carne extra', precio: 2.00, activo: true },
-                    { id: 'ext_queso', nombre: 'Extra queso', precio: 0.75, activo: true },
-                    { id: 'ext_jalapeno', nombre: 'Extra jalapeño', precio: 0.50, activo: true }
-                ];
+            try {
+                const doc = await db.collection("configuracion").doc("extras").get();
+                if (doc.exists && Array.isArray(doc.data().items)) {
+                    adminExtras = doc.data().items;
+                } else {
+                    adminExtras = [
+                        { id: 'ext_guacamole', nombre: 'Guacamole', precio: 1.00, activo: true },
+                        { id: 'ext_carne', nombre: 'Carne extra', precio: 2.00, activo: true },
+                        { id: 'ext_queso', nombre: 'Extra queso', precio: 0.75, activo: true },
+                        { id: 'ext_jalapeno', nombre: 'Extra jalapeño', precio: 0.50, activo: true }
+                    ];
+                }
+            } catch (error) {
+                console.error("Error cargando extras:", error);
             }
             renderExtrasAdmin();
         }
@@ -565,15 +627,19 @@
         // 3. CRUD ZONAS Y PRECIOS DE DELIVERY
         // ==========================================
         async function cargarDeliveryAdmin() {
-            const doc = await db.collection("configuracion").doc("delivery").get();
-            if (doc.exists) {
-                const d = doc.data();
-                adminDelivery = {
-                    restaurantLat: d.restaurantLat || 13.7013,
-                    restaurantLng: d.restaurantLng || -89.1094,
-                    maxRadiusKm: d.maxRadiusKm || 12,
-                    zonas: Array.isArray(d.zonas) ? d.zonas : adminDelivery.zonas
-                };
+            try {
+                const doc = await db.collection("configuracion").doc("delivery").get();
+                if (doc.exists) {
+                    const d = doc.data();
+                    adminDelivery = {
+                        restaurantLat: d.restaurantLat || 13.7013,
+                        restaurantLng: d.restaurantLng || -89.1094,
+                        maxRadiusKm: d.maxRadiusKm || 12,
+                        zonas: Array.isArray(d.zonas) ? d.zonas : adminDelivery.zonas
+                    };
+                }
+            } catch (error) {
+                console.error("Error cargando delivery:", error);
             }
             document.getElementById('rest-lat').value = adminDelivery.restaurantLat;
             document.getElementById('rest-lng').value = adminDelivery.restaurantLng;
@@ -651,33 +717,37 @@
         // 4. CRUD MENÚS DE EVENTOS
         // ==========================================
         async function cargarEventosAdmin() {
-            const configDoc = await db.collection("configuracion").doc("eventos").get();
-            if (configDoc.exists && configDoc.data().serviceFee !== undefined) {
-                document.getElementById('evento-tarifa-servicio').value = configDoc.data().serviceFee;
+            try {
+                const configDoc = await db.collection("configuracion").doc("eventos").get();
+                if (configDoc.exists && configDoc.data().serviceFee !== undefined) {
+                    document.getElementById('evento-tarifa-servicio').value = configDoc.data().serviceFee;
+                }
+
+                const snap = await db.collection("menus_eventos").orderBy("orden").get();
+                const container = document.getElementById('lista-eventos-admin');
+                container.innerHTML = snap.empty ? '<p style="color:var(--text-muted);">Aún no hay menús personalizados cargados (se mostrarán los de respaldo hasta que agregues uno).</p>' : '';
+
+                snap.forEach(doc => {
+                    const ev = doc.data();
+                    const id = doc.id;
+                    const activo = ev.activo !== false;
+                    container.innerHTML += `
+                        <div class="admin-list-row">
+                            <div>
+                                <strong>${ev.nombre}</strong> · <span style="color:var(--gold);">$${Number(ev.precio).toFixed(2)} c/u</span>
+                                <div style="font-size:0.8rem; color:var(--text-muted);">${ev.descripcion || ''}</div>
+                            </div>
+                            <div style="display:flex; gap:8px;">
+                                <button class="btn-admin btn-edit" onclick="editarMenuEvento('${id}', ${ev.precio})">✎ Precio</button>
+                                <button class="btn-admin btn-pause" onclick="toggleMenuEvento('${id}', ${activo})">${activo ? 'Pausar' : 'Activar'}</button>
+                                <button class="btn-admin btn-delete" onclick="eliminarMenuEvento('${id}')">🗑</button>
+                            </div>
+                        </div>
+                    `;
+                });
+            } catch (error) {
+                console.error("Error cargando eventos:", error);
             }
-
-            const snap = await db.collection("menus_eventos").orderBy("orden").get();
-            const container = document.getElementById('lista-eventos-admin');
-            container.innerHTML = snap.empty ? '<p style="color:var(--text-muted);">Aún no hay menús personalizados cargados (se mostrarán los de respaldo hasta que agregues uno).</p>' : '';
-
-            snap.forEach(doc => {
-                const ev = doc.data();
-                const id = doc.id;
-                const activo = ev.activo !== false;
-                container.innerHTML += `
-                    <div class="admin-list-row">
-                        <div>
-                            <strong>${ev.nombre}</strong> · <span style="color:var(--gold);">$${Number(ev.precio).toFixed(2)} c/u</span>
-                            <div style="font-size:0.8rem; color:var(--text-muted);">${ev.descripcion || ''}</div>
-                        </div>
-                        <div style="display:flex; gap:8px;">
-                            <button class="btn-admin btn-edit" onclick="editarMenuEvento('${id}', ${ev.precio})">✎ Precio</button>
-                            <button class="btn-admin btn-pause" onclick="toggleMenuEvento('${id}', ${activo})">${activo ? 'Pausar' : 'Activar'}</button>
-                            <button class="btn-admin btn-delete" onclick="eliminarMenuEvento('${id}')">🗑</button>
-                        </div>
-                    </div>
-                `;
-            });
         }
 
         async function guardarConfigEventos() {
