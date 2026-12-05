@@ -40,6 +40,9 @@ let deliveryConfig = {
     ]
 };
 
+// Zona detectada automáticamente desde la dirección escrita
+let detectedZoneByAddress = null;
+
 // Estado del modal de personalización
 let currentModalProductId = null;
 let currentModalQty = 1;
@@ -55,12 +58,13 @@ const cartTotalElement = document.getElementById('cart-total');
 const btnWhatsApp = document.getElementById('btn-whatsapp');
 const btnEmpty = document.getElementById('btn-empty');
 
-// Inicialización inmediata al cargar el DOM (sin esperar recursos externos)
+// Inicialización inmediata al cargar el DOM
 document.addEventListener('DOMContentLoaded', () => {
     loadDynamicMenu();
+    renderDeliveryZonesSelect();
+    loadSavedCustomer();
     loadDeliveryConfig();
     loadExtrasConfig();
-    loadSavedCustomer();
     saveAndRenderCart();
 });
 
@@ -84,6 +88,15 @@ async function loadDeliveryConfig() {
         console.warn("Usando zonas de delivery por defecto:", e);
     }
     renderDeliveryZonesSelect();
+
+    // Reaplicar zona guardada o detectada después de cargar las zonas reales de Firestore
+    const saved = JSON.parse(localStorage.getItem('cliente_la_abuela') || 'null');
+    const zoneSel = document.getElementById('delivery-zone');
+    if (saved && saved.zona && zoneSel && !zoneSel.value) {
+        zoneSel.value = saved.zona;
+    }
+    detectAndApplyZoneFromAddress(false);
+    saveAndRenderCart();
 }
 
 function renderDeliveryZonesSelect() {
@@ -114,6 +127,197 @@ async function loadExtrasConfig() {
     } catch (e) {
         console.warn("Usando extras por defecto:", e);
     }
+}
+
+// ==========================================
+// DETECCIÓN AUTOMÁTICA Y BLOQUEO DE ZONA POR DIRECCIÓN
+// ==========================================
+
+const ZONE_ALIASES_MAP = {
+    "cumbres": ["cumbres de san bartolo", "cumbres de ilopango", "cumbres"],
+    "altavista": ["urbanizacion altavista", "urb altavista", "residencial altavista", "res altavista", "altavista", "alta vista"],
+    "san bartolo": ["san bartolo"],
+    "centro urbano": ["centro urbano"],
+    "las cimas #1": ["las cimas 1", "cimas 1", "las cimas i", "cimas i", "cima 1"],
+    "las cimas #2": ["las cimas 2", "cimas 2", "las cimas ii", "cimas ii", "cima 2"],
+    "las cimas #3": ["las cimas 3", "cimas 3", "las cimas iii", "cimas iii", "cima 3"],
+    "las cimas 1": ["las cimas 1", "cimas 1", "las cimas i", "cimas i", "cima 1"],
+    "las cimas 2": ["las cimas 2", "cimas 2", "las cimas ii", "cimas ii", "cima 2"],
+    "las cimas 3": ["las cimas 3", "cimas 3", "las cimas iii", "cimas iii", "cima 3"],
+    "parte de san martin": ["parte de san martin", "san martin"],
+    "ilopango": ["ilopango"],
+    "soyapango": ["soyapango"]
+};
+
+const BROAD_MUNICIPALITIES = new Set([
+    "ilopango",
+    "soyapango",
+    "san martin",
+    "parte de san martin"
+]);
+
+function normalizeTextForMatch(text) {
+    return (text || '')
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[#.,\-_/()]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+}
+
+function escapeRegex(str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function getZoneMatchKeywords(zoneName) {
+    const normName = normalizeTextForMatch(zoneName);
+    const aliases = new Set();
+
+    if (ZONE_ALIASES_MAP[normName]) {
+        ZONE_ALIASES_MAP[normName].forEach(k => aliases.add(k));
+    }
+
+    aliases.add(normName);
+
+    const coreName = normName
+        .replace(/^(parte de|sector|colonia|col|residencial|res|urbanizacion|urb|reparto|barrio|canton)\s+/i, '')
+        .trim();
+    if (coreName && coreName.length >= 3) {
+        aliases.add(coreName);
+    }
+
+    return Array.from(aliases).filter(k => k.length >= 3);
+}
+
+function detectZoneFromAddress(addressText) {
+    const normalizedAddr = normalizeTextForMatch(addressText);
+    if (!normalizedAddr) return null;
+
+    const activeZones = deliveryConfig.zonas.filter(z => z.activa !== false);
+    const matches = [];
+
+    activeZones.forEach(zone => {
+        const normZone = normalizeTextForMatch(zone.nombre);
+        const isBroad = BROAD_MUNICIPALITIES.has(normZone);
+        const priority = isBroad ? 1 : 2; // Colonias/urbanizaciones específicas ganan sobre municipio general
+        const keywords = getZoneMatchKeywords(zone.nombre);
+
+        keywords.forEach(kw => {
+            const regex = new RegExp(`(?:^|\\s)${escapeRegex(kw)}(?:$|\\s)`);
+            if (regex.test(normalizedAddr)) {
+                matches.push({
+                    zoneName: zone.nombre,
+                    price: parseFloat(zone.precio) || 0,
+                    priority,
+                    keywordLength: kw.length
+                });
+            }
+        });
+    });
+
+    if (matches.length === 0) return null;
+
+    // Ordenar: 1) Mayor prioridad (específica > municipio), 2) Palabra clave más larga/específica, 3) Mayor tarifa en empate
+    matches.sort((a, b) => {
+        if (b.priority !== a.priority) return b.priority - a.priority;
+        if (b.keywordLength !== a.keywordLength) return b.keywordLength - a.keywordLength;
+        return b.price - a.price;
+    });
+
+    return matches[0].zoneName;
+}
+
+function updateZoneMatchStatusUI(type, message) {
+    const statusEl = document.getElementById('zone-match-status');
+    if (!statusEl) return;
+
+    if (!message) {
+        statusEl.style.display = 'none';
+        statusEl.textContent = '';
+        return;
+    }
+
+    statusEl.style.display = 'block';
+    if (type === 'locked') {
+        statusEl.style.color = '#25D366';
+    } else if (type === 'warning') {
+        statusEl.style.color = '#ff8a80';
+    } else {
+        statusEl.style.color = 'var(--text-muted)';
+    }
+    statusEl.textContent = message;
+}
+
+function detectAndApplyZoneFromAddress(notifyCorrection = false) {
+    const addrInput = document.getElementById('client-address');
+    const zoneSelect = document.getElementById('delivery-zone');
+    const methodSelect = document.getElementById('delivery-method');
+    if (!addrInput || !zoneSelect) return null;
+
+    const addressText = addrInput.value.trim();
+    const matchedZone = detectZoneFromAddress(addressText);
+    detectedZoneByAddress = matchedZone;
+
+    if (matchedZone) {
+        const previousZone = zoneSelect.value;
+        const selectedOpt = Array.from(zoneSelect.options).find(o => o.value === matchedZone);
+
+        if (selectedOpt) {
+            zoneSelect.value = matchedZone;
+            const priceTxt = selectedOpt.dataset.price ? `$${selectedOpt.dataset.price}` : '';
+
+            if (previousZone && previousZone !== matchedZone && notifyCorrection) {
+                updateZoneMatchStatusUI('locked', `🔒 Zona ajustada automáticamente a "${matchedZone}" (${priceTxt}) según tu dirección.`);
+                showToast(`📍 Zona actualizada a ${matchedZone} (${priceTxt}) según tu dirección.`, false);
+            } else {
+                updateZoneMatchStatusUI('locked', `🔒 Zona detectada por tu dirección: ${matchedZone} (${priceTxt}).`);
+            }
+        }
+    } else {
+        if (methodSelect && methodSelect.value === 'delivery' && addressText.length >= 5) {
+            updateZoneMatchStatusUI('info', 'ℹ️ No identificamos la zona en tu dirección. Inclúyela en el texto o selecciónala en la lista.');
+        } else {
+            updateZoneMatchStatusUI('none', '');
+        }
+    }
+
+    return matchedZone;
+}
+
+function handleAddressInput() {
+    detectAndApplyZoneFromAddress(true);
+    saveAndRenderCart();
+}
+
+function handleManualZoneChange() {
+    const zoneSelect = document.getElementById('delivery-zone');
+    const addrInput = document.getElementById('client-address');
+    if (!zoneSelect) return;
+
+    const currentAddress = addrInput ? addrInput.value.trim() : '';
+    const verifiedZone = detectZoneFromAddress(currentAddress);
+    detectedZoneByAddress = verifiedZone;
+
+    if (verifiedZone && zoneSelect.value !== verifiedZone) {
+        const attemptedZone = zoneSelect.value || 'otra zona';
+        zoneSelect.value = verifiedZone;
+
+        const selectedOpt = zoneSelect.options[zoneSelect.selectedIndex];
+        const priceTxt = selectedOpt && selectedOpt.dataset.price ? `$${selectedOpt.dataset.price}` : '';
+
+        updateZoneMatchStatusUI(
+            'warning',
+            `⚠️ No puedes cambiar a "${attemptedZone}" porque no coincide con tu dirección. Zona fijada: ${verifiedZone} (${priceTxt}).`
+        );
+        alert(`La zona "${attemptedZone}" no coincide con la dirección ingresada.\n\nSegún tu dirección, tu zona correspondiente es "${verifiedZone}". Si tu dirección es otra, corrígela arriba primero.`);
+    } else if (verifiedZone) {
+        const selectedOpt = zoneSelect.options[zoneSelect.selectedIndex];
+        const priceTxt = selectedOpt && selectedOpt.dataset.price ? `$${selectedOpt.dataset.price}` : '';
+        updateZoneMatchStatusUI('locked', `🔒 Zona detectada por tu dirección: ${verifiedZone} (${priceTxt}).`);
+    }
+
+    saveAndRenderCart();
 }
 
 // ==========================================
@@ -319,7 +523,6 @@ function confirmAddToCart() {
     const note = document.getElementById('modal-item-note').value.trim();
     const unitPrice = Number(plato.precio) + extrasSum;
 
-    // Llave única para diferenciar personalizaciones distintas del mismo plato
     const extrasKey = chosenExtras.map(e => `${e.id}:${e.qty}`).sort().join(',');
     const cartKey = `${plato.id}|${currentModalVariant}|${extrasKey}|${note}`;
 
@@ -376,14 +579,19 @@ function toggleDeliveryZones() {
     if (method === 'delivery') {
         deliveryContainer.style.display = 'block';
         mesaContainer.style.display = 'none';
+        detectAndApplyZoneFromAddress(false);
     } else if (method === 'mesa') {
         deliveryContainer.style.display = 'none';
         mesaContainer.style.display = 'block';
         if (deliveryZone) deliveryZone.value = '';
+        detectedZoneByAddress = null;
+        updateZoneMatchStatusUI('none', '');
     } else {
         deliveryContainer.style.display = 'none';
         mesaContainer.style.display = 'none';
         if (deliveryZone) deliveryZone.value = '';
+        detectedZoneByAddress = null;
+        updateZoneMatchStatusUI('none', '');
     }
     saveAndRenderCart();
 }
@@ -530,6 +738,8 @@ function loadSavedCustomer() {
 
     const banner = document.getElementById('saved-client-banner');
     if (banner && saved.nombre) banner.style.display = 'flex';
+
+    detectAndApplyZoneFromAddress(false);
 }
 
 function saveCustomerData(customerObj) {
@@ -549,11 +759,15 @@ function clearSavedCustomer() {
     document.getElementById('client-phone').value = '';
     document.getElementById('client-address').value = '';
     document.getElementById('client-reference').value = '';
+    document.getElementById('delivery-zone').value = '';
     document.getElementById('map-coordinates').value = '';
+    detectedZoneByAddress = null;
+    updateZoneMatchStatusUI('none', '');
     const indicator = document.getElementById('map-saved-indicator');
     if (indicator) indicator.style.display = 'none';
     const banner = document.getElementById('saved-client-banner');
     if (banner) banner.style.display = 'none';
+    saveAndRenderCart();
 }
 
 async function lookupCustomerByPhone() {
@@ -592,7 +806,8 @@ async function sendWhatsApp() {
     const clientName = document.getElementById('client-name').value.trim();
     const clientPhone = document.getElementById('client-phone').value.trim();
     const deliveryMethod = document.getElementById('delivery-method').value;
-    const deliveryZone = document.getElementById('delivery-zone').value;
+    const zoneSelect = document.getElementById('delivery-zone');
+    let deliveryZone = zoneSelect ? zoneSelect.value : '';
     const clientAddress = document.getElementById('client-address').value.trim();
     const clientReference = document.getElementById('client-reference').value.trim();
     const tableNumber = document.getElementById('table-number').value.trim();
@@ -611,13 +826,24 @@ async function sendWhatsApp() {
     }
 
     if (deliveryMethod === 'delivery') {
-        if (!deliveryZone) {
-            alert("Por favor selecciona tu zona de entrega.");
-            return;
-        }
         if (!clientAddress) {
             alert("La dirección escrita es OBLIGATORIA para pedidos a domicilio.");
             document.getElementById('client-address').focus();
+            return;
+        }
+
+        // Validación final anti-desajuste entre dirección y zona
+        const verifiedZone = detectZoneFromAddress(clientAddress);
+        if (verifiedZone && deliveryZone !== verifiedZone) {
+            zoneSelect.value = verifiedZone;
+            deliveryZone = verifiedZone;
+            saveAndRenderCart();
+            alert(`Se detectó que tu dirección pertenece a "${verifiedZone}". Ajustamos automáticamente tu zona de entrega y el total antes de enviar.`);
+        }
+
+        if (!deliveryZone) {
+            alert("Por favor selecciona tu zona de entrega.");
+            zoneSelect.focus();
             return;
         }
         if (!clientReference) {
@@ -661,8 +887,7 @@ async function sendWhatsApp() {
         const variantStr = item.variant ? ` (${item.variant})` : '';
         messageText += `• ${item.quantity}x ${item.name}${variantStr} - $${(item.price * item.quantity).toFixed(2)}\n`;
         if (item.extras && item.extras.length > 0) {
-            messageText += `   Extras: ${item.extras.map(e => `+${e.qty} ${e.nombre}`).join(', ')}
-`;
+            messageText += `   Extras: ${item.extras.map(e => `+${e.qty} ${e.nombre}`).join(', ')}\n`;
         }
         if (item.note) {
             messageText += `   Nota: _${item.note}_\n`;
