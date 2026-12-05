@@ -23,8 +23,8 @@ let extrasList = [
 ];
 
 let deliveryConfig = {
-    restaurantLat: 13.7013,
-    restaurantLng: -89.1094,
+    restaurantLat: 13.714188,
+    restaurantLng: -89.107313,
     maxRadiusKm: 12,
     zonas: [
         { nombre: "San Bartolo", precio: 2.00, activa: true },
@@ -55,16 +55,14 @@ const cartTotalElement = document.getElementById('cart-total');
 const btnWhatsApp = document.getElementById('btn-whatsapp');
 const btnEmpty = document.getElementById('btn-empty');
 
-// Inicialización al cargar
-window.onload = async () => {
-    await Promise.all([
-        loadDeliveryConfig(),
-        loadExtrasConfig()
-    ]);
+// Inicialización inmediata al cargar el DOM (sin esperar recursos externos)
+document.addEventListener('DOMContentLoaded', () => {
+    loadDynamicMenu();
+    loadDeliveryConfig();
+    loadExtrasConfig();
     loadSavedCustomer();
     saveAndRenderCart();
-    loadDynamicMenu();
-};
+});
 
 // ==========================================
 // CARGA DE CONFIGURACIONES DESDE FIRESTORE
@@ -76,8 +74,8 @@ async function loadDeliveryConfig() {
         if (doc.exists) {
             const data = doc.data();
             deliveryConfig = {
-                restaurantLat: parseFloat(data.restaurantLat) || 13.7013,
-                restaurantLng: parseFloat(data.restaurantLng) || -89.1094,
+                restaurantLat: parseFloat(data.restaurantLat) || 13.714188,
+                restaurantLng: parseFloat(data.restaurantLng) || -89.107313,
                 maxRadiusKm: parseFloat(data.maxRadiusKm) || 12,
                 zonas: Array.isArray(data.zonas) && data.zonas.length > 0 ? data.zonas : deliveryConfig.zonas
             };
@@ -145,7 +143,7 @@ function loadDynamicMenu() {
 
             const htmlContent = `
                 <div class="product-card">
-                    <img src="${plato.imagen}" alt="${plato.nombre}" class="product-img" loading="lazy">
+                    <img src="${plato.imagen || 'img/logo.png'}" alt="${plato.nombre}" class="product-img" loading="lazy" onerror="this.src='img/logo.png'">
                     <div class="product-info">
                         <div class="card-header">
                             <span class="product-title">${plato.nombre}</span>
@@ -163,6 +161,10 @@ function loadDynamicMenu() {
         });
     }).catch((error) => {
         console.error("Error al cargar el menú desde Firebase: ", error);
+        const firstGrid = document.querySelector('#tab-platillos .menu-grid');
+        if (firstGrid) {
+            firstGrid.innerHTML = '<p class="menu-loading-msg">No se pudo cargar el menú. Por favor recarga la página.</p>';
+        }
     });
 }
 
@@ -343,10 +345,12 @@ function confirmAddToCart() {
     showToast(`✅ ${plato.nombre} agregado al carrito`);
 }
 
-function showToast(message) {
+function showToast(message, showAction = true) {
     const toast = document.getElementById('toast-notification');
     if (!toast) return;
-    toast.innerHTML = `${message} <button type="button" onclick="toggleCart()" class="toast-btn">Ver pedido</button>`;
+    toast.innerHTML = showAction
+        ? `${message} <button type="button" onclick="toggleCart()" class="toast-btn">Ver pedido</button>`
+        : message;
     toast.classList.add('show');
     clearTimeout(window.toastTimeout);
     window.toastTimeout = setTimeout(() => {
@@ -657,7 +661,8 @@ async function sendWhatsApp() {
         const variantStr = item.variant ? ` (${item.variant})` : '';
         messageText += `• ${item.quantity}x ${item.name}${variantStr} - $${(item.price * item.quantity).toFixed(2)}\n`;
         if (item.extras && item.extras.length > 0) {
-            messageText += `   Extras: ${item.extras.map(e => `+${e.qty} ${e.nombre}`).join(', ')}\n`;
+            messageText += `   Extras: ${item.extras.map(e => `+${e.qty} ${e.nombre}`).join(', ')}
+`;
         }
         if (item.note) {
             messageText += `   Nota: _${item.note}_\n`;
@@ -682,21 +687,7 @@ async function sendWhatsApp() {
 
     messageText += "\n¡Gracias por preferir a La Abuela!";
 
-    const url = `https://wa.me/${phone}?text=${encodeURIComponent(messageText)}`;
-
-    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
-    if (isIOS) {
-        const directUrl = `whatsapp://send?phone=${phone}&text=${encodeURIComponent(messageText)}`;
-        const startTime = Date.now();
-        window.location.href = directUrl;
-        setTimeout(() => {
-            if (Date.now() - startTime < 1500) window.location.href = url;
-        }, 1000);
-    } else {
-        window.open(url, '_blank');
-    }
-
-    // Registro en Google Sheets
+    // Preparar datos del pedido para Google Sheets antes de vaciar el carrito
     const orderData = {
         id_pedido: Date.now(),
         fecha: new Date().toLocaleString(),
@@ -713,11 +704,33 @@ async function sendWhatsApp() {
         notas: deliveryMethod === 'delivery' ? `${clientAddress} | Ref: ${clientReference} | ${locationDetails}` : locationDetails
     };
 
+    const url = `https://wa.me/${phone}?text=${encodeURIComponent(messageText)}`;
+
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+    if (isIOS) {
+        const directUrl = `whatsapp://send?phone=${phone}&text=${encodeURIComponent(messageText)}`;
+        const startTime = Date.now();
+        window.location.href = directUrl;
+        setTimeout(() => {
+            if (Date.now() - startTime < 1500) window.location.href = url;
+        }, 1000);
+    } else {
+        window.open(url, '_blank');
+    }
+
+    // Registro en Google Sheets
     fetch('https://sheetdb.io/api/v1/5r8sg0dmxgzp0', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ data: [orderData] })
     }).catch(error => console.error("Error al registrar en Sheets:", error));
+
+    // Vaciar el carrito automáticamente para evitar duplicados
+    cart = [];
+    saveAndRenderCart();
+    cartSidebar.classList.remove('active');
+    cartOverlay.classList.remove('active');
+    showToast('✅ ¡Pedido enviado a WhatsApp! Tu carrito se ha vaciado.', false);
 }
 
 // ==========================================
@@ -726,8 +739,8 @@ async function sendWhatsApp() {
 
 let map = null;
 let marker = null;
-let selectedLat = 13.7013;
-let selectedLng = -89.1094;
+let selectedLat = 13.714188;
+let selectedLng = -89.107313;
 let isMapApiLoaded = false;
 let mapInitialized = false;
 
