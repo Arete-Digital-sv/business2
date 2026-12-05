@@ -6,87 +6,210 @@
     <title>Dashboard | La Abuela</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
-    
+
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-storage-compat.js"></script>
 
     <style>
-        .admin-container { max-width: 1140px; margin: 40px auto; padding: 20px; }
-        .admin-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 20px; margin-bottom: 20px; }
+        .admin-container { max-width: 1140px; margin: 30px auto; padding: 20px; }
+        .admin-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 18px; margin-bottom: 20px; gap: 15px; flex-wrap: wrap; }
+        .admin-main-tabs { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 25px; }
+        .admin-main-tab { background: var(--bg-card); color: var(--text-muted); border: 1px solid var(--border); padding: 10px 18px; border-radius: 8px; cursor: pointer; font-weight: 600; transition: all 0.2s; }
+        .admin-main-tab.active { background: var(--gold); color: var(--bg-header); border-color: var(--gold); }
+        .admin-panel { display: none; }
+        .admin-panel.active { display: block; }
+        .admin-card-box { background: var(--bg-card); padding: 22px; border-radius: 10px; border: 1px solid var(--border); margin-bottom: 30px; }
+        .admin-list-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+        .form-row { display: flex; gap: 15px; flex-wrap: wrap; }
+        .form-row > div { flex: 1; min-width: 180px; }
+        .btn-gold { padding: 12px 18px; background: var(--gold); color: var(--bg-header); border: none; border-radius: 6px; font-weight: 700; cursor: pointer; }
     </style>
 </head>
 <body>
 
     <div class="admin-container" style="display: none;" id="dashboard-content">
         <div class="admin-header">
-            <h2>Gestor de Menú - La Abuela</h2>
-            <button onclick="logout()" class="btn-empty" style="width: auto; margin:0;">Cerrar Sesión</button>
-        </div>
-
-        <div style="background: var(--bg-card); padding: 20px; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 40px;">
-            <h3 style="color: var(--gold); margin-bottom: 15px;">Añadir Nuevo Platillo</h3>
-            
-            <div class="form-row" style="display: flex; gap: 15px;">
-                <div class="form-group" style="flex: 2;"><label class="form-label">Nombre del Plato</label><input type="text" id="p-nombre" class="form-input"></div>
-                <div class="form-group" style="flex: 1;"><label class="form-label">Precio ($)</label><input type="number" id="p-precio" class="form-input" step="0.01"></div>
+            <div>
+                <h2 style="font-family: 'Playfair Display', serif; color: var(--gold);">Panel Administrador - La Abuela</h2>
+                <small style="color: var(--text-muted);">Gestiona platillos, extras, costos de delivery y menús de eventos</small>
             </div>
-            <div class="form-row" style="display: flex; gap: 15px;">
-                <div class="form-group" style="flex: 1;">
-                    <label class="form-label">Categoría</label>
-                    <select id="p-categoria" class="form-input">
-                        <option value="tab-platillos">Platillos</option>
-                        <option value="tab-burgers">Burgers & Papas</option>
-                        <option value="tab-tacos">Tacos & Nachos</option>
-                        <option value="tab-tortas">Tortas, Gringas & Burritos</option>
-                        <option value="tab-bebidas">Bebidas & Extras</option>
-                    </select>
-                </div>
-                <div class="form-group" style="flex: 1;">
-                    <label class="form-label">Imagen</label>
-                    <input type="file" id="p-imagen-file" class="form-input" accept="image/*" style="padding: 7px;">
-                </div>
-                <div class="form-group" style="width: 100px;"><label class="form-label">Orden</label><input type="number" id="p-orden" class="form-input" value="1"></div>
+            <div style="display: flex; gap: 10px;">
+                <a href="index.html" class="btn-admin btn-edit" style="text-decoration: none; display: inline-flex; align-items: center; padding: 8px 16px;">Ver Sitio</a>
+                <button onclick="logout()" class="btn-empty" style="width: auto; margin:0; padding: 8px 16px;">Cerrar Sesión</button>
             </div>
-            <div class="form-group"><label class="form-label">Descripción</label><input type="text" id="p-desc" class="form-input"></div>
-            
-            <button onclick="guardarPlato()" class="btn-submit" style="width: 100%; padding: 12px; background: var(--gold); color: var(--bg-header); border: none; border-radius: 6px; font-weight: bold; cursor: pointer;">+ Guardar Platillo Nuevo</button>
         </div>
 
-        <h3 style="color: var(--gold); margin-bottom: 20px; font-size: 1.8rem; font-family: 'Playfair Display', serif;">Menú Activo</h3>
-        
-        <div class="category-tabs" style="top: 0;">
-            <button class="tab-btn active" onclick="openAdminTab(event, 'admin-tab-platillos')">Platillos</button>
-            <button class="tab-btn" onclick="openAdminTab(event, 'admin-tab-burgers')">Burgers</button>
-            <button class="tab-btn" onclick="openAdminTab(event, 'admin-tab-tacos')">Tacos</button>
-            <button class="tab-btn" onclick="openAdminTab(event, 'admin-tab-tortas')">Tortas</button>
-            <button class="tab-btn" onclick="openAdminTab(event, 'admin-tab-bebidas')">Bebidas</button>
+        <!-- NAVEGACIÓN PRINCIPAL DEL ADMIN -->
+        <div class="admin-main-tabs">
+            <button class="admin-main-tab active" onclick="switchAdminPanel(event, 'panel-menu')">🍽️ Menú del Local</button>
+            <button class="admin-main-tab" onclick="switchAdminPanel(event, 'panel-extras')">➕ Extras</button>
+            <button class="admin-main-tab" onclick="switchAdminPanel(event, 'panel-delivery')">🛵 Zonas y Delivery</button>
+            <button class="admin-main-tab" onclick="switchAdminPanel(event, 'panel-eventos')">🎉 Menús de Eventos</button>
         </div>
 
-        <div class="menu-wrapper" style="padding: 20px 0;">
-            <div id="admin-tab-platillos" class="menu-tab active"><div class="menu-grid"></div></div>
-            <div id="admin-tab-burgers" class="menu-tab"><div class="menu-grid"></div></div>
-            <div id="admin-tab-tacos" class="menu-tab"><div class="menu-grid"></div></div>
-            <div id="admin-tab-tortas" class="menu-tab"><div class="menu-grid"></div></div>
-            <div id="admin-tab-bebidas" class="menu-tab"><div class="menu-grid"></div></div>
+        <!-- ========================================== -->
+        <!-- PANEL 1: MENÚ DEL LOCAL                    -->
+        <!-- ========================================== -->
+        <div id="panel-menu" class="admin-panel active">
+            <div class="admin-card-box">
+                <h3 style="color: var(--gold); margin-bottom: 15px;">Añadir Nuevo Platillo</h3>
+
+                <div class="form-row">
+                    <div style="flex: 2;"><label class="form-label">Nombre del Plato</label><input type="text" id="p-nombre" class="form-input"></div>
+                    <div><label class="form-label">Precio ($)</label><input type="number" id="p-precio" class="form-input" step="0.01"></div>
+                </div>
+                <div class="form-row">
+                    <div>
+                        <label class="form-label">Categoría</label>
+                        <select id="p-categoria" class="form-input">
+                            <option value="tab-platillos">Platillos</option>
+                            <option value="tab-burgers">Burgers & Papas</option>
+                            <option value="tab-tacos">Tacos & Nachos</option>
+                            <option value="tab-tortas">Tortas, Gringas & Burritos</option>
+                            <option value="tab-bebidas">Bebidas & Extras</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label">Imagen (se comprime automáticamente)</label>
+                        <input type="file" id="p-imagen-file" class="form-input" accept="image/*" style="padding: 7px;">
+                    </div>
+                    <div style="max-width: 110px;"><label class="form-label">Orden</label><input type="number" id="p-orden" class="form-input" value="1"></div>
+                </div>
+                <div class="form-row">
+                    <div>
+                        <label class="form-label">Opciones / Proteínas (separadas por coma, opcional)</label>
+                        <input type="text" id="p-opciones" class="form-input" placeholder="Ej: Res, Pastor, Pollo, Mixto">
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 8px; padding-top: 12px;">
+                        <input type="checkbox" id="p-permite-extras" checked style="width: 18px; height: 18px;">
+                        <label for="p-permite-extras" style="font-size: 0.9rem; cursor: pointer;">Permitir agregar extras (+)</label>
+                    </div>
+                </div>
+                <div><label class="form-label">Descripción</label><input type="text" id="p-desc" class="form-input"></div>
+
+                <button onclick="guardarPlato()" id="btn-guardar-plato" class="btn-gold" style="width: 100%;">+ Guardar Platillo Nuevo</button>
+            </div>
+
+            <h3 style="color: var(--gold); margin-bottom: 20px; font-size: 1.6rem; font-family: 'Playfair Display', serif;">Menú Activo</h3>
+
+            <div class="category-tabs" style="top: 0;">
+                <button class="tab-btn active" onclick="openAdminTab(event, 'admin-tab-platillos')">Platillos</button>
+                <button class="tab-btn" onclick="openAdminTab(event, 'admin-tab-burgers')">Burgers</button>
+                <button class="tab-btn" onclick="openAdminTab(event, 'admin-tab-tacos')">Tacos</button>
+                <button class="tab-btn" onclick="openAdminTab(event, 'admin-tab-tortas')">Tortas</button>
+                <button class="tab-btn" onclick="openAdminTab(event, 'admin-tab-bebidas')">Bebidas</button>
+            </div>
+
+            <div class="menu-wrapper" style="padding: 20px 0;">
+                <div id="admin-tab-platillos" class="menu-tab active"><div class="menu-grid"></div></div>
+                <div id="admin-tab-burgers" class="menu-tab"><div class="menu-grid"></div></div>
+                <div id="admin-tab-tacos" class="menu-tab"><div class="menu-grid"></div></div>
+                <div id="admin-tab-tortas" class="menu-tab"><div class="menu-grid"></div></div>
+                <div id="admin-tab-bebidas" class="menu-tab"><div class="menu-grid"></div></div>
+            </div>
+        </div>
+
+        <!-- ========================================== -->
+        <!-- PANEL 2: EXTRAS DEL MENÚ                   -->
+        <!-- ========================================== -->
+        <div id="panel-extras" class="admin-panel">
+            <div class="admin-card-box">
+                <h3 style="color: var(--gold); margin-bottom: 15px;">Agregar Nuevo Extra (+)</h3>
+                <div class="form-row">
+                    <div style="flex: 2;"><label class="form-label">Nombre del Extra</label><input type="text" id="extra-nombre" class="form-input" placeholder="Ej: Guacamole, Carne extra, Extra queso"></div>
+                    <div><label class="form-label">Precio ($)</label><input type="number" id="extra-precio" class="form-input" step="0.01" placeholder="1.00"></div>
+                </div>
+                <button onclick="agregarExtra()" class="btn-gold" style="width: 100%;">+ Agregar Extra</button>
+            </div>
+
+            <div class="admin-card-box">
+                <h3 style="color: var(--gold); margin-bottom: 15px;">Extras Disponibles</h3>
+                <div id="lista-extras-admin"></div>
+            </div>
+        </div>
+
+        <!-- ========================================== -->
+        <!-- PANEL 3: ZONAS Y PRECIOS DE DELIVERY       -->
+        <!-- ========================================== -->
+        <div id="panel-delivery" class="admin-panel">
+            <div class="admin-card-box">
+                <h3 style="color: var(--gold); margin-bottom: 15px;">Configuración de Cobertura del Restaurante</h3>
+                <div class="form-row">
+                    <div><label class="form-label">Latitud del Local</label><input type="number" id="rest-lat" class="form-input" step="0.0001"></div>
+                    <div><label class="form-label">Longitud del Local</label><input type="number" id="rest-lng" class="form-input" step="0.0001"></div>
+                    <div><label class="form-label">Radio Máximo de Cobertura (km)</label><input type="number" id="rest-radius" class="form-input" step="0.5"></div>
+                </div>
+                <button onclick="guardarCobertura()" class="btn-gold">Guardar Cobertura</button>
+            </div>
+
+            <div class="admin-card-box">
+                <h3 style="color: var(--gold); margin-bottom: 15px;">Agregar Zona de Delivery</h3>
+                <div class="form-row">
+                    <div style="flex: 2;"><label class="form-label">Nombre de la Zona</label><input type="text" id="zona-nombre" class="form-input" placeholder="Ej: San Bartolo"></div>
+                    <div><label class="form-label">Costo de Envío ($)</label><input type="number" id="zona-precio" class="form-input" step="0.25" placeholder="2.50"></div>
+                </div>
+                <button onclick="agregarZonaDelivery()" class="btn-gold" style="width: 100%;">+ Agregar Zona</button>
+            </div>
+
+            <div class="admin-card-box">
+                <h3 style="color: var(--gold); margin-bottom: 15px;">Zonas y Tarifas Actuales</h3>
+                <div id="lista-zonas-admin"></div>
+            </div>
+        </div>
+
+        <!-- ========================================== -->
+        <!-- PANEL 4: MENÚS DE EVENTOS                  -->
+        <!-- ========================================== -->
+        <div id="panel-eventos" class="admin-panel">
+            <div class="admin-card-box">
+                <h3 style="color: var(--gold); margin-bottom: 15px;">Tarifa de Logística, Transporte y Servicio</h3>
+                <div class="form-row">
+                    <div><label class="form-label">Tarifa fija por evento ($)</label><input type="number" id="evento-tarifa-servicio" class="form-input" step="0.50" value="20.00"></div>
+                </div>
+                <button onclick="guardarConfigEventos()" class="btn-gold">Actualizar Tarifa de Servicio</button>
+            </div>
+
+            <div class="admin-card-box">
+                <h3 style="color: var(--gold); margin-bottom: 15px;">Agregar Menú para Eventos</h3>
+                <div class="form-row">
+                    <div style="flex: 2;"><label class="form-label">Nombre del Menú</label><input type="text" id="ev-nombre" class="form-input" placeholder="Ej: Menú Mar y Tierra"></div>
+                    <div><label class="form-label">Precio por persona ($)</label><input type="number" id="ev-precio" class="form-input" step="0.25" placeholder="7.00"></div>
+                    <div style="max-width: 110px;"><label class="form-label">Orden</label><input type="number" id="ev-orden" class="form-input" value="1"></div>
+                </div>
+                <div><label class="form-label">Descripción / Qué incluye</label><input type="text" id="ev-desc" class="form-input" placeholder="Ej: Incluye entrada, plato fuerte, guarnición y bebida"></div>
+                <button onclick="guardarMenuEvento()" class="btn-gold" style="width: 100%;">+ Guardar Menú de Evento</button>
+            </div>
+
+            <div class="admin-card-box">
+                <h3 style="color: var(--gold); margin-bottom: 15px;">Menús de Eventos Activos</h3>
+                <div id="lista-eventos-admin"></div>
+            </div>
         </div>
     </div>
 
+    <!-- MODAL EDICIÓN DE PLATILLO -->
     <div id="edit-overlay" onclick="cerrarModalEdicion()"></div>
     <div id="edit-modal">
         <h3 style="color: var(--gold); margin-bottom: 15px;">Editar Platillo</h3>
         <input type="hidden" id="edit-id">
         <input type="hidden" id="edit-imagen-actual">
-        
+
         <label class="form-label">Nombre</label><input type="text" id="edit-nombre" class="form-input">
         <div style="display: flex; gap: 15px;">
             <div style="flex:1"><label class="form-label">Precio ($)</label><input type="number" id="edit-precio" class="form-input" step="0.01"></div>
             <div style="flex:1"><label class="form-label">Orden</label><input type="number" id="edit-orden" class="form-input"></div>
         </div>
+        <label class="form-label">Opciones / Proteínas (separadas por coma)</label>
+        <input type="text" id="edit-opciones" class="form-input" placeholder="Ej: Res, Pastor, Pollo">
+        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
+            <input type="checkbox" id="edit-permite-extras" style="width: 18px; height: 18px;">
+            <label for="edit-permite-extras" style="font-size: 0.9rem;">Permitir agregar extras (+)</label>
+        </div>
         <label class="form-label">Descripción</label><input type="text" id="edit-desc" class="form-input">
         <label class="form-label">Cambiar Imagen (Opcional)</label><input type="file" id="edit-imagen-file" class="form-input" accept="image/*" style="padding: 7px;">
-        
+
         <div style="display: flex; gap: 10px; margin-top: 15px;">
             <button onclick="guardarEdicion()" class="btn-submit" style="flex: 1; padding: 12px; background: var(--gold); color: #000; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;">Guardar Cambios</button>
             <button onclick="cerrarModalEdicion()" class="btn-empty" style="flex: 1;">Cancelar</button>
@@ -102,16 +225,34 @@
             messagingSenderId: "156695415462",
             appId: "1:156695415462:web:b6e4c19eb9cd8485678267"
         };
-        
+
         if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
         const auth = firebase.auth();
         const db = firebase.firestore();
         const storage = firebase.storage();
 
+        let adminProductsMap = {};
+        let adminExtras = [];
+        let adminDelivery = {
+            restaurantLat: 13.7013,
+            restaurantLng: -89.1094,
+            maxRadiusKm: 12,
+            zonas: [
+                { nombre: "San Bartolo", precio: 2.00, activa: true },
+                { nombre: "Centro Urbano", precio: 2.50, activa: true },
+                { nombre: "Ilopango", precio: 2.50, activa: true },
+                { nombre: "Soyapango", precio: 3.00, activa: true },
+                { nombre: "Altavista", precio: 3.00, activa: true }
+            ]
+        };
+
         auth.onAuthStateChanged((user) => {
             if (user) {
                 document.getElementById('dashboard-content').style.display = 'block';
                 cargarPlatosAdmin();
+                cargarExtrasAdmin();
+                cargarDeliveryAdmin();
+                cargarEventosAdmin();
             } else {
                 window.location.href = "login.html";
             }
@@ -119,87 +260,120 @@
 
         function logout() { auth.signOut(); }
 
-        // Sistema de Pestañas del Admin
-        function openAdminTab(evt, tabName) {
-            let tabcontent = document.getElementsByClassName("menu-tab");
-            for (let i = 0; i < tabcontent.length; i++) tabcontent[i].classList.remove("active");
-            
-            let tablinks = document.getElementsByClassName("tab-btn");
-            for (let i = 0; i < tablinks.length; i++) tablinks[i].classList.remove("active");
-            
-            document.getElementById(tabName).classList.add("active");
-            evt.currentTarget.classList.add("active");
+        function switchAdminPanel(evt, panelId) {
+            document.querySelectorAll('.admin-panel').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.admin-main-tab').forEach(b => b.classList.remove('active'));
+            document.getElementById(panelId).classList.add('active');
+            evt.currentTarget.classList.add('active');
         }
 
-        // CREAR PLATO NUEVO
+        function openAdminTab(evt, tabName) {
+            document.querySelectorAll('#panel-menu .menu-tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('#panel-menu .tab-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById(tabName).classList.add('active');
+            evt.currentTarget.classList.add('active');
+        }
+
+        // Compresor de imágenes para proteger la cuota gratuita de Firebase Storage
+        function compressImage(file, maxWidth = 900, quality = 0.78) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.readAsDataURL(file);
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.src = e.target.result;
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        let width = img.width;
+                        let height = img.height;
+                        if (width > maxWidth) {
+                            height = Math.round((height * maxWidth) / width);
+                            width = maxWidth;
+                        }
+                        canvas.width = width;
+                        canvas.height = height;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, width, height);
+                        canvas.toBlob((blob) => {
+                            if (blob) resolve(blob);
+                            else reject(new Error("Error al comprimir imagen"));
+                        }, 'image/webp', quality);
+                    };
+                    img.onerror = reject;
+                };
+                reader.onerror = reject;
+            });
+        }
+
+        // ==========================================
+        // 1. CRUD MENÚ DEL LOCAL
+        // ==========================================
         async function guardarPlato() {
-            const btnSubmit = document.querySelector('button[onclick="guardarPlato()"]');
+            const btnSubmit = document.getElementById('btn-guardar-plato');
             const fileInput = document.getElementById('p-imagen-file');
             const file = fileInput.files[0];
 
-            if (!document.getElementById('p-nombre').value) { alert("Ingresa el nombre."); return; }
+            if (!document.getElementById('p-nombre').value.trim()) { alert("Ingresa el nombre."); return; }
             if (!file) { alert("Selecciona una imagen."); return; }
 
             const textoOriginal = btnSubmit.innerHTML;
-            btnSubmit.innerHTML = "⏳ Subiendo..."; btnSubmit.disabled = true;
+            btnSubmit.innerHTML = "⏳ Optimizando y subiendo...";
+            btnSubmit.disabled = true;
 
             try {
-                const storageRef = storage.ref('imagenes_menu/' + Date.now() + '_' + file.name);
-                const uploadTask = await storageRef.put(file);
+                const compressedBlob = await compressImage(file);
+                const storageRef = storage.ref(`imagenes_menu/${Date.now()}.webp`);
+                const uploadTask = await storageRef.put(compressedBlob, { contentType: 'image/webp' });
                 const downloadURL = await uploadTask.ref.getDownloadURL();
 
-                const nuevoPlato = {
-                    nombre: document.getElementById('p-nombre').value,
+                const opcionesRaw = document.getElementById('p-opciones').value;
+                const opciones = opcionesRaw.split(',').map(s => s.trim()).filter(Boolean);
+
+                await db.collection("productos").add({
+                    nombre: document.getElementById('p-nombre').value.trim(),
                     precio: parseFloat(document.getElementById('p-precio').value) || 0,
                     categoria: document.getElementById('p-categoria').value,
                     imagen: downloadURL,
                     orden: parseInt(document.getElementById('p-orden').value) || 99,
-                    descripcion: document.getElementById('p-desc').value,
-                    pausado: false // Nuevo campo para ocultar platos
-                };
+                    descripcion: document.getElementById('p-desc').value.trim(),
+                    opciones,
+                    permiteExtras: document.getElementById('p-permite-extras').checked,
+                    pausado: false
+                });
 
-                await db.collection("productos").add(nuevoPlato);
                 alert("¡Platillo guardado!");
-                
                 document.getElementById('p-nombre').value = '';
                 document.getElementById('p-precio').value = '';
                 document.getElementById('p-desc').value = '';
+                document.getElementById('p-opciones').value = '';
                 fileInput.value = '';
-                
                 cargarPlatosAdmin();
             } catch (error) {
-                console.error(error); alert("Error al subir.");
+                console.error(error);
+                alert("Error al subir.");
             } finally {
-                btnSubmit.innerHTML = textoOriginal; btnSubmit.disabled = false;
+                btnSubmit.innerHTML = textoOriginal;
+                btnSubmit.disabled = false;
             }
         }
 
-        // DIBUJAR EL MENÚ EN EL DASHBOARD
         function cargarPlatosAdmin() {
             db.collection("productos").orderBy("orden").get().then((querySnapshot) => {
-                // Limpiar contenedores
-                document.querySelector('#admin-tab-platillos .menu-grid').innerHTML = '';
-                document.querySelector('#admin-tab-burgers .menu-grid').innerHTML = '';
-                document.querySelector('#admin-tab-tacos .menu-grid').innerHTML = '';
-                document.querySelector('#admin-tab-tortas .menu-grid').innerHTML = '';
-                document.querySelector('#admin-tab-bebidas .menu-grid').innerHTML = '';
+                ['platillos', 'burgers', 'tacos', 'tortas', 'bebidas'].forEach(c => {
+                    document.querySelector(`#admin-tab-${c} .menu-grid`).innerHTML = '';
+                });
+                adminProductsMap = {};
 
                 querySnapshot.forEach((doc) => {
                     const plato = doc.data();
                     const id = doc.id;
-                    
-                    // Solución: Aseguramos que sea estrictamente un booleano (evita el error 'undefined' en HTML)
+                    adminProductsMap[id] = { id, ...plato };
+
                     const isPausado = plato.pausado === true;
-                    
-                    // Clases dinámicas si el plato está pausado
                     const cardClass = isPausado ? "product-card paused" : "product-card";
                     const badge = isPausado ? `<div class="paused-badge">Pausado (Oculto)</div>` : '';
                     const toggleText = isPausado ? "▶ Activar" : "⏸ Pausar";
-
-                    // Escapar comillas simples en strings para los botones onclick
-                    const safeName = plato.nombre.replace(/'/g, "\\'");
-                    const safeDesc = (plato.descripcion || '').replace(/'/g, "\\'");
-                    const safeImg = (plato.imagen || '').replace(/'/g, "\\'");
+                    const opcionesInfo = (Array.isArray(plato.opciones) && plato.opciones.length) ? `Opciones: ${plato.opciones.join(', ')}` : 'Sin variantes';
 
                     const htmlContent = `
                         <div class="${cardClass}" style="position: relative;">
@@ -208,36 +382,32 @@
                             <div class="product-info">
                                 <div class="card-header">
                                     <span class="product-title">${plato.nombre}</span>
-                                    <span class="product-price">$${plato.precio.toFixed(2)}</span>
+                                    <span class="product-price">$${Number(plato.precio).toFixed(2)}</span>
                                 </div>
-                                <p class="product-desc" style="font-size:0.75rem;">Orden: ${plato.orden} | ${plato.descripcion || ''}</p>
-                                
+                                <p class="product-desc" style="font-size:0.75rem;">Orden: ${plato.orden} | ${opcionesInfo}<br>${plato.descripcion || ''}</p>
                                 <div class="admin-actions">
-                                    <button class="btn-admin btn-edit" onclick="abrirModalEdicion('${id}', '${safeName}', ${plato.precio}, ${plato.orden}, '${safeDesc}', '${safeImg}')">✎ Editar</button>
+                                    <button class="btn-admin btn-edit" onclick="abrirModalEdicion('${id}')">✎ Editar</button>
                                     <button class="btn-admin btn-pause" onclick="togglePausa('${id}', ${isPausado})">${toggleText}</button>
-                                    <button class="btn-admin btn-delete" onclick="borrarPlato('${id}', '${safeImg}')">🗑 Borrar</button>
+                                    <button class="btn-admin btn-delete" onclick="borrarPlato('${id}')">🗑 Borrar</button>
                                 </div>
                             </div>
                         </div>
                     `;
 
-                    // Usamos el ID de destino reemplazando 'tab-' por 'admin-tab-'
                     const gridTarget = document.querySelector(`#admin-${plato.categoria} .menu-grid`);
                     if (gridTarget) gridTarget.innerHTML += htmlContent;
                 });
             });
         }
 
-
-        
-
-        // FUNCIONES DE EDICIÓN Y BORRADO
-        async function borrarPlato(id, imageUrl) {
-            if(confirm("¿Seguro que deseas borrar este plato permanentemente? Desaparecerá de la app al instante.")) {
+        async function borrarPlato(id) {
+            const plato = adminProductsMap[id];
+            if (!plato) return;
+            if (confirm("¿Seguro que deseas borrar este plato permanentemente?")) {
                 try {
                     await db.collection("productos").doc(id).delete();
-                    if(imageUrl && imageUrl.includes('firebase')) {
-                        await storage.refFromURL(imageUrl).delete();
+                    if (plato.imagen && plato.imagen.includes('firebase')) {
+                        await storage.refFromURL(plato.imagen).delete().catch(() => {});
                     }
                     cargarPlatosAdmin();
                 } catch (error) { console.error(error); cargarPlatosAdmin(); }
@@ -245,28 +415,25 @@
         }
 
         async function togglePausa(id, estadoActual) {
-            // Aseguramos que estadoActual sea tratado estrictamente como booleano
-            const isPaused = estadoActual === true || estadoActual === "true";
-            const nuevoEstado = !isPaused;
-            
             try {
-                await db.collection("productos").doc(id).update({ pausado: nuevoEstado });
-                cargarPlatosAdmin(); // Recarga la vista para reflejar el cambio
-            } catch (error) {
-                console.error("Error al cambiar estado:", error);
-                alert("Hubo un error al actualizar el estado del platillo.");
-            }
+                await db.collection("productos").doc(id).update({ pausado: !estadoActual });
+                cargarPlatosAdmin();
+            } catch (error) { alert("Hubo un error al actualizar."); }
         }
 
-        // LÓGICA DEL MODAL DE EDICIÓN
-        function abrirModalEdicion(id, nombre, precio, orden, desc, imagen) {
+        function abrirModalEdicion(id) {
+            const plato = adminProductsMap[id];
+            if (!plato) return;
+
             document.getElementById('edit-id').value = id;
-            document.getElementById('edit-nombre').value = nombre;
-            document.getElementById('edit-precio').value = precio;
-            document.getElementById('edit-orden').value = orden;
-            document.getElementById('edit-desc').value = desc;
-            document.getElementById('edit-imagen-actual').value = imagen;
-            
+            document.getElementById('edit-nombre').value = plato.nombre || '';
+            document.getElementById('edit-precio').value = plato.precio || 0;
+            document.getElementById('edit-orden').value = plato.orden || 99;
+            document.getElementById('edit-desc').value = plato.descripcion || '';
+            document.getElementById('edit-opciones').value = Array.isArray(plato.opciones) ? plato.opciones.join(', ') : '';
+            document.getElementById('edit-permite-extras').checked = plato.permiteExtras !== false;
+            document.getElementById('edit-imagen-actual').value = plato.imagen || '';
+
             document.getElementById('edit-overlay').style.display = 'block';
             document.getElementById('edit-modal').style.display = 'block';
         }
@@ -274,42 +441,293 @@
         function cerrarModalEdicion() {
             document.getElementById('edit-overlay').style.display = 'none';
             document.getElementById('edit-modal').style.display = 'none';
-            document.getElementById('edit-imagen-file').value = ''; // limpiar archivo
+            document.getElementById('edit-imagen-file').value = '';
         }
 
         async function guardarEdicion() {
             const id = document.getElementById('edit-id').value;
-            const fileInput = document.getElementById('edit-imagen-file');
-            const file = fileInput.files[0];
-            
+            const file = document.getElementById('edit-imagen-file').files[0];
             let imageUrl = document.getElementById('edit-imagen-actual').value;
 
             const btnSubmit = document.querySelector('#edit-modal .btn-submit');
-            btnSubmit.innerHTML = "⏳ Guardando..."; btnSubmit.disabled = true;
+            btnSubmit.innerHTML = "⏳ Guardando...";
+            btnSubmit.disabled = true;
 
             try {
-                // Si el usuario subió una foto nueva, la reemplazamos
                 if (file) {
-                    const storageRef = storage.ref('imagenes_menu/' + Date.now() + '_' + file.name);
-                    const uploadTask = await storageRef.put(file);
+                    const compressedBlob = await compressImage(file);
+                    const storageRef = storage.ref(`imagenes_menu/${Date.now()}.webp`);
+                    const uploadTask = await storageRef.put(compressedBlob, { contentType: 'image/webp' });
                     imageUrl = await uploadTask.ref.getDownloadURL();
                 }
 
-                // Actualizamos el documento en la base de datos
+                const opciones = document.getElementById('edit-opciones').value
+                    .split(',').map(s => s.trim()).filter(Boolean);
+
                 await db.collection("productos").doc(id).update({
-                    nombre: document.getElementById('edit-nombre').value,
+                    nombre: document.getElementById('edit-nombre').value.trim(),
                     precio: parseFloat(document.getElementById('edit-precio').value) || 0,
                     orden: parseInt(document.getElementById('edit-orden').value) || 99,
-                    descripcion: document.getElementById('edit-desc').value,
+                    descripcion: document.getElementById('edit-desc').value.trim(),
+                    opciones,
+                    permiteExtras: document.getElementById('edit-permite-extras').checked,
                     imagen: imageUrl
                 });
 
                 cerrarModalEdicion();
                 cargarPlatosAdmin();
             } catch (error) {
-                console.error(error); alert("Error al editar.");
+                console.error(error);
+                alert("Error al editar.");
             } finally {
-                btnSubmit.innerHTML = "Guardar Cambios"; btnSubmit.disabled = false;
+                btnSubmit.innerHTML = "Guardar Cambios";
+                btnSubmit.disabled = false;
+            }
+        }
+
+        // ==========================================
+        // 2. CRUD EXTRAS (+)
+        // ==========================================
+        async function cargarExtrasAdmin() {
+            const doc = await db.collection("configuracion").doc("extras").get();
+            if (doc.exists && Array.isArray(doc.data().items)) {
+                adminExtras = doc.data().items;
+            } else {
+                adminExtras = [
+                    { id: 'ext_guacamole', nombre: 'Guacamole', precio: 1.00, activo: true },
+                    { id: 'ext_carne', nombre: 'Carne extra', precio: 2.00, activo: true },
+                    { id: 'ext_queso', nombre: 'Extra queso', precio: 0.75, activo: true },
+                    { id: 'ext_jalapeno', nombre: 'Extra jalapeño', precio: 0.50, activo: true }
+                ];
+            }
+            renderExtrasAdmin();
+        }
+
+        function renderExtrasAdmin() {
+            const container = document.getElementById('lista-extras-admin');
+            container.innerHTML = adminExtras.length ? '' : '<p style="color: var(--text-muted);">No hay extras configurados.</p>';
+            adminExtras.forEach((ext, i) => {
+                container.innerHTML += `
+                    <div class="admin-list-row">
+                        <div>
+                            <strong>${ext.nombre}</strong> · <span style="color:var(--gold);">$${Number(ext.precio).toFixed(2)}</span>
+                            <small style="margin-left:8px; color:${ext.activo !== false ? '#25D366' : '#ff5252'};">${ext.activo !== false ? 'Activo' : 'Pausado'}</small>
+                        </div>
+                        <div style="display:flex; gap:8px;">
+                            <button class="btn-admin btn-edit" onclick="editarExtra(${i})">✎ Precio</button>
+                            <button class="btn-admin btn-pause" onclick="toggleExtra(${i})">${ext.activo !== false ? 'Pausar' : 'Activar'}</button>
+                            <button class="btn-admin btn-delete" onclick="eliminarExtra(${i})">🗑</button>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        async function guardarExtrasFirestore() {
+            await db.collection("configuracion").doc("extras").set({ items: adminExtras });
+            renderExtrasAdmin();
+        }
+
+        async function agregarExtra() {
+            const nombre = document.getElementById('extra-nombre').value.trim();
+            const precio = parseFloat(document.getElementById('extra-precio').value);
+            if (!nombre || isNaN(precio)) { alert("Completa nombre y precio válido."); return; }
+
+            adminExtras.push({ id: 'ext_' + Date.now(), nombre, precio, activo: true });
+            await guardarExtrasFirestore();
+            document.getElementById('extra-nombre').value = '';
+            document.getElementById('extra-precio').value = '';
+        }
+
+        async function editarExtra(idx) {
+            const nuevoPrecio = prompt(`Nuevo precio para "${adminExtras[idx].nombre}":`, adminExtras[idx].precio);
+            if (nuevoPrecio === null) return;
+            const parsed = parseFloat(nuevoPrecio);
+            if (!isNaN(parsed) && parsed >= 0) {
+                adminExtras[idx].precio = parsed;
+                await guardarExtrasFirestore();
+            }
+        }
+
+        async function toggleExtra(idx) {
+            adminExtras[idx].activo = adminExtras[idx].activo === false;
+            await guardarExtrasFirestore();
+        }
+
+        async function eliminarExtra(idx) {
+            if (confirm(`¿Eliminar extra "${adminExtras[idx].nombre}"?`)) {
+                adminExtras.splice(idx, 1);
+                await guardarExtrasFirestore();
+            }
+        }
+
+        // ==========================================
+        // 3. CRUD ZONAS Y PRECIOS DE DELIVERY
+        // ==========================================
+        async function cargarDeliveryAdmin() {
+            const doc = await db.collection("configuracion").doc("delivery").get();
+            if (doc.exists) {
+                const d = doc.data();
+                adminDelivery = {
+                    restaurantLat: d.restaurantLat || 13.7013,
+                    restaurantLng: d.restaurantLng || -89.1094,
+                    maxRadiusKm: d.maxRadiusKm || 12,
+                    zonas: Array.isArray(d.zonas) ? d.zonas : adminDelivery.zonas
+                };
+            }
+            document.getElementById('rest-lat').value = adminDelivery.restaurantLat;
+            document.getElementById('rest-lng').value = adminDelivery.restaurantLng;
+            document.getElementById('rest-radius').value = adminDelivery.maxRadiusKm;
+            renderZonasAdmin();
+        }
+
+        function renderZonasAdmin() {
+            const container = document.getElementById('lista-zonas-admin');
+            container.innerHTML = '';
+            adminDelivery.zonas.forEach((z, i) => {
+                container.innerHTML += `
+                    <div class="admin-list-row">
+                        <div>
+                            <strong>${z.nombre}</strong> · <span style="color:var(--gold);">$${Number(z.precio).toFixed(2)}</span>
+                            <small style="margin-left:8px; color:${z.activa !== false ? '#25D366' : '#ff5252'};">${z.activa !== false ? 'Activa' : 'Pausada'}</small>
+                        </div>
+                        <div style="display:flex; gap:8px;">
+                            <button class="btn-admin btn-edit" onclick="editarPrecioZona(${i})">✎ Cambiar $</button>
+                            <button class="btn-admin btn-pause" onclick="toggleZona(${i})">${z.activa !== false ? 'Pausar' : 'Activar'}</button>
+                            <button class="btn-admin btn-delete" onclick="eliminarZona(${i})">🗑</button>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        async function guardarDeliveryFirestore() {
+            await db.collection("configuracion").doc("delivery").set(adminDelivery);
+            renderZonasAdmin();
+        }
+
+        async function guardarCobertura() {
+            adminDelivery.restaurantLat = parseFloat(document.getElementById('rest-lat').value) || 13.7013;
+            adminDelivery.restaurantLng = parseFloat(document.getElementById('rest-lng').value) || -89.1094;
+            adminDelivery.maxRadiusKm = parseFloat(document.getElementById('rest-radius').value) || 12;
+            await guardarDeliveryFirestore();
+            alert("Cobertura actualizada.");
+        }
+
+        async function agregarZonaDelivery() {
+            const nombre = document.getElementById('zona-nombre').value.trim();
+            const precio = parseFloat(document.getElementById('zona-precio').value);
+            if (!nombre || isNaN(precio)) { alert("Ingresa nombre de zona y costo válido."); return; }
+
+            adminDelivery.zonas.push({ nombre, precio, activa: true });
+            await guardarDeliveryFirestore();
+            document.getElementById('zona-nombre').value = '';
+            document.getElementById('zona-precio').value = '';
+        }
+
+        async function editarPrecioZona(idx) {
+            const nuevo = prompt(`Nuevo costo de delivery para "${adminDelivery.zonas[idx].nombre}" ($):`, adminDelivery.zonas[idx].precio);
+            if (nuevo === null) return;
+            const parsed = parseFloat(nuevo);
+            if (!isNaN(parsed) && parsed >= 0) {
+                adminDelivery.zonas[idx].precio = parsed;
+                await guardarDeliveryFirestore();
+            }
+        }
+
+        async function toggleZona(idx) {
+            adminDelivery.zonas[idx].activa = adminDelivery.zonas[idx].activa === false;
+            await guardarDeliveryFirestore();
+        }
+
+        async function eliminarZona(idx) {
+            if (confirm(`¿Eliminar la zona "${adminDelivery.zonas[idx].nombre}"?`)) {
+                adminDelivery.zonas.splice(idx, 1);
+                await guardarDeliveryFirestore();
+            }
+        }
+
+        // ==========================================
+        // 4. CRUD MENÚS DE EVENTOS
+        // ==========================================
+        async function cargarEventosAdmin() {
+            const configDoc = await db.collection("configuracion").doc("eventos").get();
+            if (configDoc.exists && configDoc.data().serviceFee !== undefined) {
+                document.getElementById('evento-tarifa-servicio').value = configDoc.data().serviceFee;
+            }
+
+            const snap = await db.collection("menus_eventos").orderBy("orden").get();
+            const container = document.getElementById('lista-eventos-admin');
+            container.innerHTML = snap.empty ? '<p style="color:var(--text-muted);">Aún no hay menús personalizados cargados (se mostrarán los de respaldo hasta que agregues uno).</p>' : '';
+
+            snap.forEach(doc => {
+                const ev = doc.data();
+                const id = doc.id;
+                const activo = ev.activo !== false;
+                container.innerHTML += `
+                    <div class="admin-list-row">
+                        <div>
+                            <strong>${ev.nombre}</strong> · <span style="color:var(--gold);">$${Number(ev.precio).toFixed(2)} c/u</span>
+                            <div style="font-size:0.8rem; color:var(--text-muted);">${ev.descripcion || ''}</div>
+                        </div>
+                        <div style="display:flex; gap:8px;">
+                            <button class="btn-admin btn-edit" onclick="editarMenuEvento('${id}', ${ev.precio})">✎ Precio</button>
+                            <button class="btn-admin btn-pause" onclick="toggleMenuEvento('${id}', ${activo})">${activo ? 'Pausar' : 'Activar'}</button>
+                            <button class="btn-admin btn-delete" onclick="eliminarMenuEvento('${id}')">🗑</button>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        async function guardarConfigEventos() {
+            const fee = parseFloat(document.getElementById('evento-tarifa-servicio').value);
+            if (isNaN(fee) || fee < 0) { alert("Ingresa una tarifa válida."); return; }
+            await db.collection("configuracion").doc("eventos").set({ serviceFee: fee });
+            alert("Tarifa de servicio para eventos actualizada.");
+        }
+
+        async function guardarMenuEvento() {
+            const nombre = document.getElementById('ev-nombre').value.trim();
+            const precio = parseFloat(document.getElementById('ev-precio').value);
+            const orden = parseInt(document.getElementById('ev-orden').value) || 1;
+            const descripcion = document.getElementById('ev-desc').value.trim();
+
+            if (!nombre || isNaN(precio)) { alert("Ingresa nombre y precio por persona."); return; }
+
+            await db.collection("menus_eventos").add({
+                nombre,
+                precio,
+                orden,
+                descripcion,
+                activo: true
+            });
+
+            document.getElementById('ev-nombre').value = '';
+            document.getElementById('ev-precio').value = '';
+            document.getElementById('ev-desc').value = '';
+            cargarEventosAdmin();
+        }
+
+        async function editarMenuEvento(id, precioActual) {
+            const nuevo = prompt("Nuevo precio por persona ($):", precioActual);
+            if (nuevo === null) return;
+            const parsed = parseFloat(nuevo);
+            if (!isNaN(parsed) && parsed >= 0) {
+                await db.collection("menus_eventos").doc(id).update({ precio: parsed });
+                cargarEventosAdmin();
+            }
+        }
+
+        async function toggleMenuEvento(id, activoActual) {
+            await db.collection("menus_eventos").doc(id).update({ activo: !activoActual });
+            cargarEventosAdmin();
+        }
+
+        async function eliminarMenuEvento(id) {
+            if (confirm("¿Eliminar este menú de eventos?")) {
+                await db.collection("menus_eventos").doc(id).delete();
+                cargarEventosAdmin();
             }
         }
     </script>
