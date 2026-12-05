@@ -38,7 +38,7 @@
         <!-- 1. PRIMERO: MENÚ DE PEDIDOS DEL LOCAL -->
         <section id="menu-pedidos" class="menu-top-banner">
             <div class="menu-header" style="padding-top: 28px;">
-                <span class="hero-kicker">El sabor de casa, a tu mesa0001</span>
+                <span class="hero-kicker">El sabor de casa, a tu mesa</span>
                 <h2>MENÚ DE PEDIDOS</h2>
                 <p class="menu-subtitle">Elige tus platillos, personaliza tu proteína o extras y confirma tu pedido por WhatsApp.</p>
                 <div class="divider"></div>
@@ -53,7 +53,11 @@
             </div>
 
             <div class="menu-wrapper">
-                <div id="tab-platillos" class="menu-tab active"><div class="menu-grid"></div></div>
+                <div id="tab-platillos" class="menu-tab active">
+                    <div class="menu-grid">
+                        <p class="menu-loading-msg">Cargando el menú de La Abuela...</p>
+                    </div>
+                </div>
                 <div id="tab-burgers" class="menu-tab"><div class="menu-grid"></div></div>
                 <div id="tab-tacos" class="menu-tab"><div class="menu-grid"></div></div>
                 <div id="tab-tortas" class="menu-tab"><div class="menu-grid"></div></div>
@@ -101,35 +105,35 @@
 
         <!-- 4. DIRECCIÓN Y HORARIOS DEL RESTAURANTE -->
         <section id="ubicacion" class="location-section">
-    <div class="location-card">
-        <h3>Dirección y Horarios del Restaurante</h3>
-        <div class="location-grid">
-            <div>
-                <p><strong>📍 Dirección:</strong> TICSA Polígono 1, #95B, Ilopango, San Salvador</p>
-                <p><strong>📌 Plus Code:</strong> PV7V+M3 Ilopango</p>
-                <p><strong>🕒 Horarios:</strong> Martes a Domingo · 11:00 a.m. – 9:30 p.m.</p>
-                <div class="location-actions" style="margin-top: 14px;">
-                    <a href="https://www.google.com/maps/search/?api=1&query=13.714188,-89.107313"
-                       target="_blank"
-                       rel="noopener noreferrer"
-                       class="btn-event"
-                       style="text-decoration: none; display: inline-block; font-size: 0.95rem; padding: 10px 22px;">
-                        Abrir en Google Maps
-                    </a>
+            <div class="location-card">
+                <h3>Dirección y Horarios del Restaurante</h3>
+                <div class="location-grid">
+                    <div>
+                        <p><strong>📍 Dirección:</strong> TICSA Polígono 1, #95B, Ilopango, San Salvador</p>
+                        <p><strong>📌 Plus Code:</strong> PV7V+M3 Ilopango</p>
+                        <p><strong>🕒 Horarios:</strong> Martes a Domingo · 11:00 a.m. – 9:30 p.m.</p>
+                        <div class="location-actions" style="margin-top: 14px;">
+                            <a href="https://www.google.com/maps/search/?api=1&query=13.714188,-89.107313"
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               class="btn-event"
+                               style="text-decoration: none; display: inline-block; font-size: 0.95rem; padding: 10px 22px;">
+                                Abrir en Google Maps
+                            </a>
+                        </div>
+                    </div>
+                    <div class="location-map-embed">
+                        <iframe
+                            title="Ubicación La Abuela Cocina Urbana"
+                            src="https://maps.google.com/maps?q=13.714188,-89.107313&z=17&output=embed"
+                            loading="lazy"
+                            referrerpolicy="no-referrer-when-downgrade"
+                            allowfullscreen>
+                        </iframe>
+                    </div>
                 </div>
             </div>
-            <div class="location-map-embed">
-                <iframe
-                    title="Ubicación La Abuela Cocina Urbana"
-                    src="https://maps.google.com/maps?q=13.714188,-89.107313&z=17&output=embed"
-                    loading="lazy"
-                    referrerpolicy="no-referrer-when-downgrade"
-                    allowfullscreen>
-                </iframe>
-            </div>
-        </div>
-    </div>
-</section>
+        </section>
     </main>
 
     <footer>
