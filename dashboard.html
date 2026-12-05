@@ -713,9 +713,24 @@
         }
 
         // ==========================================
+// ==========================================
         // 4. CRUD MENÚS DE EVENTOS
         // ==========================================
+        let adminEventosMap = {};
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
         async function cargarEventosAdmin() {
+            const container = document.getElementById('lista-eventos-admin');
+            adminEventosMap = {};
+
             try {
                 const configDoc = await db.collection("configuracion").doc("eventos").get();
                 if (configDoc.exists && configDoc.data().serviceFee !== undefined) {
@@ -723,37 +738,123 @@
                 }
 
                 const snap = await db.collection("menus_eventos").orderBy("orden").get();
-                const container = document.getElementById('lista-eventos-admin');
-                container.innerHTML = snap.empty ? '<p style="color:var(--text-muted);">Aún no hay menús de eventos agregados. Crea uno arriba para que aparezca en el sitio web.</p>' : '';
+                container.innerHTML = snap.empty
+                    ? '<p style="color:var(--text-muted);">Aún no hay menús de eventos agregados. Crea uno arriba para que aparezca en el sitio web.</p>'
+                    : '';
 
                 snap.forEach(doc => {
                     const ev = doc.data();
                     const id = doc.id;
+                    adminEventosMap[id] = ev;
                     const activo = ev.activo !== false;
+
                     container.innerHTML += `
-                        <div class="admin-list-row">
-                            <div>
-                                <strong>${ev.nombre}</strong> · <span style="color:var(--gold);">$${Number(ev.precio).toFixed(2)} c/u</span>
-                                <div style="font-size:0.8rem; color:var(--text-muted);">${ev.descripcion || ''}</div>
+                        <div class="admin-list-row" style="flex-direction: column; align-items: stretch; gap: 10px;">
+                            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;">
+                                <div style="flex: 1; min-width: 220px;">
+                                    <strong>${escapeHtml(ev.nombre)}</strong> · <span style="color:var(--gold);">$${Number(ev.precio).toFixed(2)} c/u</span>
+                                    <small style="margin-left:8px; color:${activo ? '#25D366' : '#ff5252'};">${activo ? 'Activo' : 'Pausado'}</small>
+                                    <div style="font-size:0.85rem; color:var(--text-muted); margin-top:4px; white-space:pre-line;">${ev.descripcion ? escapeHtml(ev.descripcion) : '<em>Sin descripción registrada</em>'}</div>
+                                </div>
+                                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                                    <button type="button" class="btn-admin btn-edit" onclick="abrirEdicionEvento('${id}')">✎ Editar</button>
+                                    <button type="button" class="btn-admin btn-pause" onclick="toggleMenuEvento('${id}', ${activo})">${activo ? 'Pausar' : 'Activar'}</button>
+                                    <button type="button" class="btn-admin btn-delete" onclick="eliminarMenuEvento('${id}')">🗑</button>
+                                </div>
                             </div>
-                            <div style="display:flex; gap:8px;">
-                                <button class="btn-admin btn-edit" onclick="editarMenuEvento('${id}', ${ev.precio})">✎ Precio</button>
-                                <button class="btn-admin btn-pause" onclick="toggleMenuEvento('${id}', ${activo})">${activo ? 'Pausar' : 'Activar'}</button>
-                                <button class="btn-admin btn-delete" onclick="eliminarMenuEvento('${id}')">🗑</button>
+
+                            <div id="evento-edit-${id}" style="display:none; background:rgba(255,255,255,0.03); border:1px solid var(--border); border-radius:8px; padding:12px;">
+                                <div style="display:grid; grid-template-columns: 2fr 1fr 1fr; gap:10px; margin-bottom:10px;">
+                                    <div>
+                                        <label style="display:block; font-size:0.78rem; color:var(--text-muted); margin-bottom:4px;">Nombre del menú</label>
+                                        <input type="text" id="edit-ev-nombre-${id}" class="form-input" style="margin-bottom:0;">
+                                    </div>
+                                    <div>
+                                        <label style="display:block; font-size:0.78rem; color:var(--text-muted); margin-bottom:4px;">Precio ($ c/u)</label>
+                                        <input type="number" step="0.01" min="0" id="edit-ev-precio-${id}" class="form-input" style="margin-bottom:0;">
+                                    </div>
+                                    <div>
+                                        <label style="display:block; font-size:0.78rem; color:var(--text-muted); margin-bottom:4px;">Orden</label>
+                                        <input type="number" min="1" id="edit-ev-orden-${id}" class="form-input" style="margin-bottom:0;">
+                                    </div>
+                                </div>
+                                <div style="margin-bottom:10px;">
+                                    <label style="display:block; font-size:0.78rem; color:var(--text-muted); margin-bottom:4px;">Descripción (lo que incluye para el cliente)</label>
+                                    <textarea id="edit-ev-desc-${id}" class="form-input" rows="3" style="margin-bottom:0; resize:vertical;" placeholder="Ej: Incluye entrada, plato fuerte, guarnición y bebida"></textarea>
+                                </div>
+                                <div style="display:flex; justify-content:flex-end; gap:8px;">
+                                    <button type="button" class="btn-admin" onclick="cerrarEdicionEvento('${id}')">Cancelar</button>
+                                    <button type="button" class="btn-admin btn-edit" onclick="guardarEdicionEvento('${id}')">💾 Guardar cambios</button>
+                                </div>
                             </div>
                         </div>
                     `;
                 });
             } catch (error) {
                 console.error("Error cargando eventos:", error);
+                container.innerHTML = `<p style="color:#ff8a80;">Error al cargar menús de eventos: ${error.message}</p>`;
+            }
+        }
+
+        function abrirEdicionEvento(id) {
+            const ev = adminEventosMap[id];
+            const panel = document.getElementById(`evento-edit-${id}`);
+            if (!ev || !panel) return;
+
+            const isVisible = panel.style.display === 'block';
+            if (isVisible) {
+                panel.style.display = 'none';
+                return;
+            }
+
+            document.getElementById(`edit-ev-nombre-${id}`).value = ev.nombre || '';
+            document.getElementById(`edit-ev-precio-${id}`).value = ev.precio ?? 0;
+            document.getElementById(`edit-ev-orden-${id}`).value = ev.orden ?? 1;
+            document.getElementById(`edit-ev-desc-${id}`).value = ev.descripcion || '';
+            panel.style.display = 'block';
+        }
+
+        function cerrarEdicionEvento(id) {
+            const panel = document.getElementById(`evento-edit-${id}`);
+            if (panel) panel.style.display = 'none';
+        }
+
+        async function guardarEdicionEvento(id) {
+            const nombre = document.getElementById(`edit-ev-nombre-${id}`).value.trim();
+            const precio = parseFloat(document.getElementById(`edit-ev-precio-${id}`).value);
+            const orden = parseInt(document.getElementById(`edit-ev-orden-${id}`).value, 10) || 1;
+            const descripcion = document.getElementById(`edit-ev-desc-${id}`).value.trim();
+
+            if (!nombre || isNaN(precio) || precio < 0) {
+                alert("Ingresa un nombre y precio válidos.");
+                return;
+            }
+
+            try {
+                await db.collection("menus_eventos").doc(id).update({
+                    nombre,
+                    precio,
+                    orden,
+                    descripcion
+                });
+                await cargarEventosAdmin();
+                alert("¡Menú de evento actualizado!");
+            } catch (error) {
+                console.error("Error editando menú de evento:", error);
+                alert("Error al guardar cambios (" + error.code + "): " + error.message);
             }
         }
 
         async function guardarConfigEventos() {
             const fee = parseFloat(document.getElementById('evento-tarifa-servicio').value);
             if (isNaN(fee) || fee < 0) { alert("Ingresa una tarifa válida."); return; }
-            await db.collection("configuracion").doc("eventos").set({ serviceFee: fee });
-            alert("Tarifa de servicio para eventos actualizada.");
+            try {
+                await db.collection("configuracion").doc("eventos").set({ serviceFee: fee });
+                alert("Tarifa de servicio para eventos actualizada.");
+            } catch (error) {
+                console.error("Error guardando tarifa de eventos:", error);
+                alert("Error al actualizar tarifa (" + error.code + "): " + error.message);
+            }
         }
 
         async function guardarMenuEvento() {
@@ -762,41 +863,50 @@
             const orden = parseInt(document.getElementById('ev-orden').value) || 1;
             const descripcion = document.getElementById('ev-desc').value.trim();
 
-            if (!nombre || isNaN(precio)) { alert("Ingresa nombre y precio por persona."); return; }
+            if (!nombre || isNaN(precio) || precio < 0) {
+                alert("Ingresa nombre y precio por persona válidos.");
+                return;
+            }
 
-            await db.collection("menus_eventos").add({
-                nombre,
-                precio,
-                orden,
-                descripcion,
-                activo: true
-            });
+            try {
+                await db.collection("menus_eventos").add({
+                    nombre,
+                    precio,
+                    orden,
+                    descripcion,
+                    activo: true
+                });
 
-            document.getElementById('ev-nombre').value = '';
-            document.getElementById('ev-precio').value = '';
-            document.getElementById('ev-desc').value = '';
-            cargarEventosAdmin();
-        }
-
-        async function editarMenuEvento(id, precioActual) {
-            const nuevo = prompt("Nuevo precio por persona ($):", precioActual);
-            if (nuevo === null) return;
-            const parsed = parseFloat(nuevo);
-            if (!isNaN(parsed) && parsed >= 0) {
-                await db.collection("menus_eventos").doc(id).update({ precio: parsed });
-                cargarEventosAdmin();
+                document.getElementById('ev-nombre').value = '';
+                document.getElementById('ev-precio').value = '';
+                document.getElementById('ev-desc').value = '';
+                await cargarEventosAdmin();
+                alert("¡Menú de evento guardado!");
+            } catch (error) {
+                console.error("Error guardando menú de evento:", error);
+                alert("Error al guardar menú de evento (" + error.code + "): " + error.message);
             }
         }
 
         async function toggleMenuEvento(id, activoActual) {
-            await db.collection("menus_eventos").doc(id).update({ activo: !activoActual });
-            cargarEventosAdmin();
+            try {
+                await db.collection("menus_eventos").doc(id).update({ activo: !activoActual });
+                await cargarEventosAdmin();
+            } catch (error) {
+                console.error("Error cambiando estado de evento:", error);
+                alert("Error al actualizar estado (" + error.code + "): " + error.message);
+            }
         }
 
         async function eliminarMenuEvento(id) {
             if (confirm("¿Eliminar este menú de eventos?")) {
-                await db.collection("menus_eventos").doc(id).delete();
-                cargarEventosAdmin();
+                try {
+                    await db.collection("menus_eventos").doc(id).delete();
+                    await cargarEventosAdmin();
+                } catch (error) {
+                    console.error("Error eliminando menú de evento:", error);
+                    alert("Error al eliminar (" + error.code + "): " + error.message);
+                }
             }
         }
     </script>
